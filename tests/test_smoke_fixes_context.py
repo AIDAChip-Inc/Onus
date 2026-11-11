@@ -142,11 +142,17 @@ def test_reply_shape_rejects_a_null_unit_test_and_defaults_an_omitted_one():
 # ---- (7) fleet: teardown_all respects names; ship_code reports every failure -------------
 _GCLOUD_STUB = r"""#!/bin/bash
 S="$STUB_DIR"; args="$*"; printf '%s\n' "$args" >> "$S/gcloud.log"
+# a re-list by name (teardown checks the resource is ABSENT) sees only that name
+nm=""; [[ "$args" =~ name=([A-Za-z0-9_-]+) ]] && nm="${BASH_REMATCH[1]}"
+sel() { if [[ -n "$nm" ]]; then grep "^$nm\( \|$\)" "$1"; else cat "$1"; fi; }
+touch "$S/fws_deleted"
 case "$args" in
-  *"instances list"*) if [[ "$args" == *"zone.basename"* ]]; then cat "$S/instances"; else cut -d' ' -f1 "$S/instances"; fi ;;
+  *"instances list"*) if [[ "$args" == *"zone.basename"* ]]; then sel "$S/instances"; else sel "$S/instances" | cut -d' ' -f1; fi ;;
   *"instances delete"*) n=$(echo "$args" | sed -E 's/.*instances delete ([^ ]+).*/\1/'); grep -v "^$n " "$S/instances" > "$S/i.tmp"; mv "$S/i.tmp" "$S/instances" ;;
-  *"disks list"*) cat "$S/disks" ;;
-  *"firewall-rules list"*) echo pdrl-eval-ssh-from-mac ;;
+  *"disks list"*) sel "$S/disks" ;;
+  *"disks delete"*) n=$(echo "$args" | sed -E 's/.*disks delete ([^ ]+).*/\1/'); grep -v "^$n " "$S/disks" > "$S/d.tmp"; mv "$S/d.tmp" "$S/disks" ;;
+  *"firewall-rules list"*) [ -s "$S/fws_deleted" ] || echo pdrl-eval-ssh-from-mac ;;
+  *"firewall-rules delete"*) echo x >> "$S/fws_deleted" ;;
 esac
 exit 0
 """

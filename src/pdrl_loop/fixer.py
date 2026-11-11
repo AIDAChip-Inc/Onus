@@ -59,6 +59,28 @@ matches about any run is rejected). Example for "run a DC sweep of the load":
 Same rule as the edit: never name a task, module, file, test or expected value.
 """
 
+#: Shown with the excerpts (behaviour.tool_excerpts) of the agent's own failing runs.
+EXCERPTS_HEADER = """
+TOOL CALLS THE AGENT ACTUALLY MADE in the failing runs (verbatim excerpts of the tool name
+and its JSON input, the exact string an "input" pattern is matched on; task names redacted).
+Write your expected_behaviour patterns against THESE idioms: the language, libraries, calls
+and commands this agent really uses (for example a Python library API rather than a file
+format it never writes). A pattern for an idiom that appears nowhere here will most likely
+match no run at all, and a spec that matches no run is discarded as unreliable.
+"""
+
+
+def behaviour_block(excerpts: list[str] | None) -> str:
+    """The expected_behaviour instructions plus the agent's real tool-call excerpts."""
+    if not excerpts:
+        return BEHAVIOUR_INSTRUCTIONS
+    return (
+        BEHAVIOUR_INSTRUCTIONS
+        + EXCERPTS_HEADER
+        + "\n".join(f"- {x}" for x in excerpts)
+        + "\n"
+    )
+
 
 def fixer_note_block(note: str | None) -> str:
     """The note to the fixer from the previous round's A/B (behaviour.ignored_note)."""
@@ -122,9 +144,12 @@ def propose(
     surface: dict | None = None,
     require_behaviour: bool = False,
     note: str | None = None,
+    excerpts: list[str] | None = None,
 ) -> dict:
     """``note``: the previous round's A/B note (behaviour.ignored_note), shown on every
-    attempt; ``require_behaviour``: a reply without an expected_behaviour spec is rejected."""
+    attempt; ``require_behaviour``: a reply without an expected_behaviour spec is rejected;
+    ``excerpts``: the agent's own tool calls in the failing runs (behaviour.tool_excerpts),
+    shown so the spec targets the idioms the agent really uses."""
     if getattr(incumbent, "kind", "text") == "agent_packages":
         from pdrl_loop.plugins import load
 
@@ -141,6 +166,7 @@ def propose(
             surface=surface,
             require_behaviour=require_behaviour,
             note=note,
+            excerpts=excerpts,
         )
     from pdrl_loop.behaviour import spec_leak, spec_texts
 
@@ -154,7 +180,7 @@ def propose(
             source=source,
             finding=json.dumps(finding, indent=1)[:6000],
             files=files_json,
-            behaviour=BEHAVIOUR_INSTRUCTIONS,
+            behaviour=behaviour_block(excerpts),
             feedback=note_block + feedback,
         )
         try:

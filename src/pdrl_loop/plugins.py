@@ -26,6 +26,9 @@ A plugin module provides (the loop calls nothing else):
   ``stage0_probe(harness)``) for an ``ext:`` dataset.
 * ``propose_package(llm, incumbent, agreed, terms, out_dir, **kw) -> dict``, ``PKG_MARKER``
   and ``fake_package_reply(n, leak_example, prompt) -> str``: the fixer for that harness kind.
+  ``**kw`` carries ``attempts``, ``max_tokens``, ``effort``, ``cand_name``, ``surface``,
+  ``require_behaviour``, ``note`` and ``excerpts`` (the agent's own tool-call excerpts from the
+  failing runs, ``behaviour.tool_excerpts``; show them with ``fixer.behaviour_block``).
 * ``is_prompt_fragment(rel) -> bool``: which harness files are prompt fragments
   (``skill_audit.verify_edits``).
 """

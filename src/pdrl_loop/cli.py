@@ -7,6 +7,7 @@
   python -m pdrl_loop run-id --adapter ext:cvdp [--attempt N]     # the id the next run will get
   python -m pdrl_loop cage-check --adapter ext:cvdp --out DIR     # $0 Linux cage preflight
   python -m pdrl_loop index-append --run-dir DIR [--index FILE]   # one line per finished run
+  python -m pdrl_loop tracker --run [LABEL=]DIR ... --out FILE.json   # $0 live tracker
   python -m pdrl_loop run --config smoke_v2 --adapter ext:rtllm --cap-usd 15 ...   # sizes/k from a config
   python -m pdrl_loop prior-h0 --runs ~/pdrl-runs --adapter ext:rtllm --model claude-opus-5-5
   python -m pdrl_loop summarize --runs ~/pdrl-runs --out ~/pdrl-runs/_summary/smoke_v2.md
@@ -219,6 +220,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--work-root", default=None, help="workspaces/cage dirs (default <out>/work)"
     )
     r.add_argument("--judge-max-tokens", type=int, default=8000)
+    r.add_argument(
+        "--judge-max-tokens-seat",
+        default=None,
+        help="per-seat judge output caps, e.g. kimi=32000 (default jury.SEAT_MAX_TOKENS: "
+        "kimi-k3 reasons inside max_tokens)",
+    )
     r.add_argument("--judge-effort", default="high")
     r.add_argument("--fixer-max-tokens", type=int, default=16000)
     r.add_argument("--fixer-effort", default="high")
@@ -521,6 +528,23 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--agent", default=None)
     pp.add_argument("--effort", default="medium")
     pp.add_argument("--timeout-s", type=float, default=1800)
+    tr = sub.add_parser(
+        "tracker",
+        help="$0 live tracker JSON from run dirs: rounds, spend, final, final progress",
+    )
+    tr.add_argument(
+        "--run",
+        action="append",
+        required=True,
+        help="[LABEL=]RUN_DIR (repeatable; label defaults to the dir name)",
+    )
+    tr.add_argument("--out", required=True, help="tracker JSON (rewritten atomically)")
+    tr.add_argument(
+        "--status", action="append", default=[], help="LABEL=TEXT status override"
+    )
+    tr.add_argument(
+        "--note", action="append", default=[], help="LABEL=TEXT note (kept in --out)"
+    )
     ia = sub.add_parser("index-append", help="append a finished run to the index")
     ia.add_argument("--run-dir", required=True)
     ia.add_argument("--index", default=None)
@@ -1206,6 +1230,7 @@ def cmd_run(a) -> int:
         "max_turns": a.max_turns,
         "work_root": a.work_root or str(out / "work"),
         "judge_max_tokens": a.judge_max_tokens,
+        "judge_max_tokens_seat": a.judge_max_tokens_seat,
         "judge_effort": a.judge_effort,
         "fixer_max_tokens": a.fixer_max_tokens,
         "fixer_effort": a.fixer_effort,
@@ -1823,6 +1848,10 @@ def main(argv=None) -> int:
         index_append(idx, rec)
         print(json.dumps(rec))
         return 0
+    if a.cmd == "tracker":
+        from pdrl_loop.run_tracker import main as tracker_main
+
+        return tracker_main(a)
     if a.cmd == "cage-check":
         return cmd_cage_check(a)
     if a.cmd == "product-probe":

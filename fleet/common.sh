@@ -95,6 +95,49 @@ live_vms() {  # names of the live project=pdrl-eval instances that have a local 
 }
 remote() { echo "$PDRL_RUN_USER@$(cat "$PDRL_VMS/$1.ip")"; }
 
+# Teardown helpers (teardown_all.sh, delete_vm.sh).
+# shred_keys NAME: shred the model-key file on the VM FIRST and print one explicit line
+#   "KEYS NAME result=shredded|no-keys-file|unreachable|FAILED ...". Returns 1 only when the VM
+#   answered and the key file is still there (or shred failed); an unreachable VM returns 0
+#   (its disk is deleted with it, the line says so).
+_KEYS_REMOTE='echo pdrl-reachable; f=$HOME/.pdrl/model_keys.env; if [ -e "$f" ]; then echo had-keys-file; shred -u "$f" || echo shred-failed; fi; if [ -e "$f" ]; then echo keys-file-present; else echo keys-file-absent; fi'
+shred_keys() {
+  local name="$1" out rc=0
+  if [[ ! -f "$PDRL_VMS/$name.ip" ]]; then
+    echo "KEYS $name result=unreachable (no $PDRL_VMS/$name.ip record; key file not shredded, it is deleted with the VM disk)"
+    return 0
+  fi
+  out="$(vssh "$name" "$_KEYS_REMOTE" 2>&1 </dev/null)" || rc=$?
+  if ! printf '%s\n' "$out" | grep -qx 'pdrl-reachable'; then
+    echo "KEYS $name result=unreachable ssh_rc=$rc (key file not shredded; it is deleted with the VM disk)"
+    return 0
+  fi
+  if printf '%s\n' "$out" | grep -qx 'keys-file-absent' && ! printf '%s\n' "$out" | grep -qx 'shred-failed'; then
+    if printf '%s\n' "$out" | grep -qx 'had-keys-file'; then echo "KEYS $name result=shredded"
+    else echo "KEYS $name result=no-keys-file"; fi
+    return 0
+  fi
+  echo "KEYS $name result=FAILED (VM reachable, key file not shredded) ssh_rc=$rc: $(printf '%s' "$out" | tr '\n' ' ')"
+  return 1
+}
+# delete_until_absent LABEL LISTFN DELFN: success is the resource ABSENT on a re-list, not the
+#   delete's exit code (a gcloud client error after the server deleted it is fine; a 0 exit with
+#   the resource still listed is not). Deletes, re-lists, retries the delete once if still listed.
+#   LISTFN prints the resource when it exists (nothing when gone) and fails when it cannot list.
+delete_until_absent() {
+  local label="$1" listfn="$2" delfn="$3" left try
+  "$delfn"; echo "delete $label rc=$?"
+  for try in 1 2; do
+    left="$("$listfn")" || { echo "FAIL $label: re-list failed (state unknown)"; return 1; }
+    if [[ -z "$left" ]]; then echo "OK $label absent on re-list"; return 0; fi
+    [[ $try -eq 2 ]] && break
+    echo "RETRY $label still listed after delete: $(printf '%s' "$left" | tr '\n' ' ')"
+    "$delfn"; echo "delete $label (retry) rc=$?"
+  done
+  echo "FAIL $label still listed after one retry: $(printf '%s' "$left" | tr '\n' ' ')"
+  return 1
+}
+
 # Ship the code from this checkout to a VM: src/ (the loop + the vendored benchmark adapters,
 # as ~/pdrl/loop) and fleet/remote/, then write repo_env.sh with what was shipped so the run
 # manifest records it exactly. The loop's code hash is checked on the VM after the ship

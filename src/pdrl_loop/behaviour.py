@@ -309,6 +309,122 @@ def followed(
     return {"value": all(m["followed"] for m in per), "per_spec": per}
 
 
+#: followed_change null reason: the spec matched no transcript of the round (pre-A/B incumbent
+#: runs, A arm, B arm), so it cannot tell acting on the change from ignoring it.
+SPEC_MATCHED_NOTHING = "spec_matched_nothing"
+#: Warning before the A/B: the spec matched none of the round's incumbent runs the jury read.
+SPEC_UNVALIDATED = "spec_unvalidated"
+#: followed_change unreliable reasons besides SPEC_MATCHED_NOTHING: no spec (nothing measured),
+#: no scored B or control transcript could be matched (nothing measured), and 0 in both arms
+#: with the pre-A/B check unavailable (``error`` / ``no_transcripts`` / not run: the rates
+#: stand, but whether the spec can match the agent's idiom at all is unknown).
+NO_SPEC = "no_spec"
+NO_MATCHABLE_RUNS = "no_matchable_runs"
+SPEC_BASELINE_UNCHECKED = "spec_baseline_unchecked"
+
+
+def validate_on(
+    spec: dict | None, recs: list[dict], *, timeout_s: float | None = MATCH_TIMEOUT_S
+) -> dict | None:
+    """The spec checked against runs that exist before its A/B (the round's H0 / search runs
+    of the incumbent): how many it matches, and per pattern how many runs it hits. ``status``
+    ``spec_unvalidated`` (a warning: the A/B still runs) when it matched none of the runs
+    with a readable transcript; ``validated`` when it matched one; ``no_transcripts``."""
+    if not spec:
+        return None
+    n_read = n_matched = 0
+    hits = {g: [0] * len(spec.get(g) or []) for g in ("all_of", "any_of")}
+    for r in recs:
+        v = followed(r, [spec], timeout_s=timeout_s)
+        if v["value"] is None:
+            continue
+        n_read += 1
+        n_matched += bool(v["value"])
+        per = v["per_spec"][0]
+        for g in hits:
+            for i, h in enumerate(per.get(g) or []):
+                hits[g][i] += bool(h)
+    status = (
+        "no_transcripts"
+        if not n_read
+        else "validated"
+        if n_matched
+        else SPEC_UNVALIDATED
+    )
+    return {
+        "status": status,
+        "n_runs": len(recs),
+        "n_read": n_read,
+        "n_matched": n_matched,
+        "pattern_hits": hits,
+    }
+
+
+#: Tool-call excerpts the fixer sees when it writes the spec (what the agent really ran).
+EXCERPT_MAX_ITEMS = 30
+EXCERPT_ITEM_CHARS = 600
+EXCERPT_TOTAL_CHARS = 7000
+REDACTED = "<redacted>"
+
+
+def _redactor(terms):
+    """One case-insensitive regex over every leak term (task ids, module names and graded
+    values as whole words; testbench / grader strings as literals); None without terms."""
+    if terms is None:
+        return None
+    words = sorted(
+        {t for t in (*terms.ids, *terms.modules, *terms.specs) if t},
+        key=len,
+        reverse=True,
+    )
+    lits = sorted(
+        {t for t in (*terms.strings, *getattr(terms, "echo", ())) if t},
+        key=len,
+        reverse=True,
+    )
+    parts = [re.escape(t) for t in lits]
+    if words:
+        parts.append(r"(?<!\w)(?:" + "|".join(map(re.escape, words)) + r")(?!\w)")
+    return re.compile("|".join(parts), re.IGNORECASE) if parts else None
+
+
+def tool_excerpts(recs: list[dict], terms=None) -> list[str]:
+    """Verbatim excerpts of the tool calls the agent made in the FAILING runs (``tool`` name
+    plus its JSON input, the string the spec's ``input`` regex is matched on), so the fixer
+    writes its patterns against the agent's real idioms (the 2026-11-11 Claude round 1 spec
+    asked for SPICE ``.include`` decks from a PySpice agent and matched 0/35 in both arms).
+    Tool output is never included. Leak terms are redacted; calls are taken round-robin over
+    the runs, deduplicated and capped (``EXCERPT_*``)."""
+    rx = _redactor(terms)
+    per_run = []
+    for r in recs:
+        if r.get("passed") or r.get("infra_error"):
+            continue
+        lines = record_lines(r)
+        if lines:
+            per_run.append(actions_from_lines(lines)["calls"])
+    out, seen, total = [], set(), 0
+    for i in range(max((len(c) for c in per_run), default=0)):
+        for calls in per_run:
+            if i >= len(calls):
+                continue
+            c = calls[i]
+            item = f"{c['tool']}: {c['input']}"
+            if rx is not None:
+                item = rx.sub(REDACTED, item)
+            if len(item) > EXCERPT_ITEM_CHARS:
+                item = item[: EXCERPT_ITEM_CHARS - 3] + "..."
+            key = item
+            if key in seen:
+                continue
+            if len(out) >= EXCERPT_MAX_ITEMS or total + len(item) > EXCERPT_TOTAL_CHARS:
+                return out
+            seen.add(key)
+            out.append(item)
+            total += len(item)
+    return out
+
+
 def summarize(
     b_recs: list[dict],
     a_recs: list[dict],
@@ -316,12 +432,16 @@ def summarize(
     ctx: dict,
     *,
     rendered: bool = False,
+    pre_ab: dict | None = None,
 ):
     """The A/B's followed-change block: the B-arm follow rate over scored runs (infra errors
     out) next to the in-context rate, and the A-arm rate of the same behaviour (negative
     control: the behaviour without the change). ``rendered``: a harness that renders every
     file into the agent's system prompt (the text harness), in context by construction when
-    no audit applies (``in_context_basis`` says which)."""
+    no audit applies (``in_context_basis`` says which). ``pre_ab``: the spec's check on the
+    round's pre-A/B incumbent runs (``validate_on``); with no match there, in B or in A, the
+    rates are null (``null_reason`` ``spec_matched_nothing``, ``reliable`` false).
+    ``unreliable_reason`` names why ``reliable`` is false (see the constants above)."""
     scored_b = [r for r in b_recs if not r.get("infra_error")]
     known_all = [
         r["followed_change"] for r in scored_b if r.get("followed_change") is not None
@@ -358,7 +478,30 @@ def summarize(
         in_rate = 1.0 if scored_b else None
     else:
         basis, in_rate = "not audited", None
-    return {
+    # the spec matched NO transcript at all: no B run, no A (control) run and none of the
+    # round's pre-A/B incumbent runs. A 0 then says the spec missed the agent's idiom, not
+    # that the agent ignored the change (analogcoder-14: a SPICE-deck spec on a PySpice agent
+    # scored 0/35 in both arms by construction), so the rates are null and no note is sent
+    # Only a CHECKED baseline (validate_on read a transcript: validated / spec_unvalidated)
+    # can say "0 matches"; an ``error`` / ``no_transcripts`` / missing check is unknown, so
+    # a 0 in both arms stays a 0 (note sent) but is flagged spec_baseline_unchecked.
+    checked = (pre_ab or {}).get("status") in ("validated", SPEC_UNVALIDATED)
+    pre_hits = int((pre_ab or {}).get("n_matched") or 0)
+    zero_both = bool(
+        spec and (known_all or ctrl) and not any(known_all) and not any(ctrl)
+    )
+    matched_nothing = zero_both and checked and not pre_hits
+    if matched_nothing:
+        unreliable = SPEC_MATCHED_NOTHING
+    elif not spec:
+        unreliable = NO_SPEC  # nothing to measure: no rate, not a reliable one
+    elif not known_all and not ctrl:
+        unreliable = NO_MATCHABLE_RUNS  # no scored B / control transcript could be read
+    elif zero_both and not checked:
+        unreliable = SPEC_BASELINE_UNCHECKED
+    else:
+        unreliable = None
+    out = {
         "spec": spec,
         "n_scored_b": len(scored_b),
         "n_matched": len(known),
@@ -372,16 +515,34 @@ def summarize(
         "in_context_rate": in_rate,
         "in_context_basis": basis,
         "control_n": len(ctrl),
+        "control_n_followed": sum(1 for v in ctrl if v),
         "control_rate": round(sum(ctrl) / len(ctrl), 4) if ctrl else None,
+        "spec_validation": pre_ab,
+        "reliable": unreliable is None,
+        "unreliable_reason": unreliable,
+        "null_reason": None,
     }
+    if matched_nothing:
+        out.update(
+            rate=None,
+            rate_all_scored=None,
+            control_rate=None,
+            null_reason=SPEC_MATCHED_NOTHING,
+        )
+    elif unreliable in (NO_SPEC, NO_MATCHABLE_RUNS):
+        out["null_reason"] = unreliable  # the rates are null: nothing was measured
+    return out
 
 
 def ignored_note(fc: dict | None, ctx: dict) -> str | None:
     """The fixer note for the next round when the rejected candidate was in context but acted
     on in fewer than half of its scored B runs; None otherwise. A harness without a context
     audit (the text harness renders every file into the agent's prompt) counts as in
-    context. The note carries counts only: never grader output."""
-    if not fc or fc.get("rate") is None or not fc.get("n_matched"):
+    context. The note carries counts only: never grader output. Never for a spec that
+    matched nothing (``null_reason``): its 0 says nothing about the agent."""
+    if not fc or fc.get("null_reason"):
+        return None
+    if fc.get("rate") is None or not fc.get("n_matched"):
         return None
     if ctx.get("applies") and not ctx.get("in_context"):
         return None  # never reached the agent: infra, not "ignored"

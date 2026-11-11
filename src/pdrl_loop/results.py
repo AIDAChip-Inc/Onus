@@ -24,6 +24,13 @@ import json
 import re
 from pathlib import Path
 
+from pdrl_loop.behaviour import (
+    NO_MATCHABLE_RUNS,
+    NO_SPEC,
+    SPEC_BASELINE_UNCHECKED,
+    SPEC_MATCHED_NOTHING,
+    SPEC_UNVALIDATED,
+)
 from pdrl_loop.infra import effective, is_infra, pair_runs
 from pdrl_loop.stats import paired_final
 from pdrl_loop.util import append_jsonl, now, read_jsonl, write_json
@@ -381,8 +388,13 @@ def followed_report(run_dir: Path, runs: list[dict]) -> dict:
                         "in_context_rate",
                         "control_n",
                         "control_rate",
+                        "control_n_followed",
+                        "null_reason",
                     )
                 },
+                "reliable": fc.get("reliable", True),
+                "unreliable_reason": fc.get("unreliable_reason"),
+                "spec_validation": (fc.get("spec_validation") or {}).get("status"),
                 "fixer_note_next_round": ab.get("fixer_note_next_round"),
             }
         )
@@ -394,19 +406,41 @@ def followed_report(run_dir: Path, runs: list[dict]) -> dict:
     known = [
         bool(r["followed_change"]) for r in fin if r.get("followed_change") is not None
     ]
-    return {
-        "ab": abs_,
-        "final_hpd": {
-            "n_scored": len(fin),
-            "n_matched": len(known),
-            "n_followed": sum(known),
-            "rate": round(sum(known) / len(known), 4) if known else None,
-        },
+    final = {
+        "n_scored": len(fin),
+        "n_matched": len(known),
+        "n_followed": sum(known),
+        "rate": round(sum(known) / len(known), 4) if known else None,
+        "null_reason": None,
     }
+    # an accepted change whose spec matched no run of its A/B either and no H-PD run here:
+    # the 0 says the spec missed the agent's idiom, not that the change was ignored
+    acc = [x for x in abs_ if x.get("accept")]
+    if (
+        known
+        and not any(known)
+        and acc
+        and all(x.get("null_reason") == SPEC_MATCHED_NOTHING for x in acc)
+    ):
+        final.update(rate=None, null_reason=SPEC_MATCHED_NOTHING)
+    return {"ab": abs_, "final_hpd": final}
 
 
 def _frac(x) -> str:
     return f"{x:.2f}" if isinstance(x, (int, float)) else "n/a"
+
+
+_UNRELIABLE = {
+    NO_SPEC: f"{NO_SPEC}: the fixer gave no expected_behaviour spec, nothing was measured",
+    NO_MATCHABLE_RUNS: (
+        f"{NO_MATCHABLE_RUNS}: no scored B or control transcript could be read, nothing "
+        "was measured"
+    ),
+    SPEC_BASELINE_UNCHECKED: (
+        f"{SPEC_BASELINE_UNCHECKED}: 0 in both arms and the pre-A/B check of the spec was "
+        "unavailable, so a spec that misses the agent's idiom is not ruled out"
+    ),
+}
 
 
 def followed_md(fc: dict | None) -> list[str]:
@@ -428,6 +462,21 @@ def followed_md(fc: dict | None) -> list[str]:
             f"{_frac(x.get('control_rate'))}; "
             + ("accepted" if x.get("accept") else "not accepted")
             + (
+                f"; UNRELIABLE ({x['null_reason']}: the spec matched no run of either "
+                "arm nor of the round's incumbent runs, so the rates are null and no "
+                "'not acted on' note was sent)"
+                if x.get("null_reason") == SPEC_MATCHED_NOTHING
+                else f"; UNRELIABLE ({_UNRELIABLE.get(r, r)})"
+                if (r := x.get("unreliable_reason") or x.get("null_reason"))
+                else ""
+            )
+            + (
+                f"; warning before the A/B: {x['spec_validation']} (the spec matched none "
+                "of the round's incumbent runs)"
+                if x.get("spec_validation") == SPEC_UNVALIDATED
+                else ""
+            )
+            + (
                 f"; note to the next fixer: {x['fixer_note_next_round']}"
                 if x.get("fixer_note_next_round")
                 else ""
@@ -437,6 +486,7 @@ def followed_md(fc: dict | None) -> list[str]:
     if f.get("n_matched"):
         out.append(
             f"- final H-PD: followed {f['n_followed']}/{f['n_matched']} ({_frac(f['rate'])})"
+            + (f"; UNRELIABLE ({f['null_reason']})" if f.get("null_reason") else "")
         )
     return out
 

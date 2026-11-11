@@ -29,13 +29,21 @@ from __future__ import annotations
 import json
 import platform
 import random
+import sys
 import time
 from pathlib import Path
 
 from pdrl_loop import __version__
 from pdrl_loop.adapters import batch_jury_snippets, jury_view, route_for
+from pdrl_loop.behaviour import (
+    MATCH_TIMEOUT_S,
+    SPEC_MATCHED_NOTHING,
+    SPEC_UNVALIDATED,
+    ignored_note,
+    tool_excerpts,
+    validate_on,
+)
 from pdrl_loop.behaviour import followed as behaviour_followed
-from pdrl_loop.behaviour import ignored_note
 from pdrl_loop.behaviour import summarize as behaviour_summary
 from pdrl_loop.cost import (
     CapExceeded,
@@ -44,6 +52,7 @@ from pdrl_loop.cost import (
     OverspendStop,
     call_bound_usd,
     load_prices,
+    usd,
 )
 from pdrl_loop.fixer import FIXER_MODEL, make_fake_fixer, propose
 from pdrl_loop.harness import Harness
@@ -57,10 +66,16 @@ from pdrl_loop.infra import (
 from pdrl_loop.jury import (
     JUDGE_MODELS,
     QUORUM,
+    SEAT_MAX_TOKENS,
+    SEATS,
     agree,
     build_prompt,
     call_judges,
     fake_judge_reply,
+    floor_refused,
+    merge_quorum_retry,
+    parse_seat_tokens,
+    seat_max_tokens,
 )
 from pdrl_loop.llm import LLM, FakeLLM
 from pdrl_loop.results import FULL_BENCHMARK_LABEL
@@ -531,6 +546,8 @@ class Loop:
         self.out = Path(cfg["out"])
         self.out.mkdir(parents=True, exist_ok=True)
         self.fake = bool(cfg["fake_model"])
+        # a malformed per-seat judge cap fails here, at $0, not at the first jury
+        parse_seat_tokens(cfg.get("judge_max_tokens_seat"))
         self.guard = CostGuard(
             cfg["cap_usd"],
             self.out / "ledger.jsonl",
@@ -706,10 +723,38 @@ class Loop:
         except Exception:  # noqa: BLE001 - unpriced: the run's own reserve fails closed
             return 0.0
 
-    def _precheck(self, what: str, n_runs: int, n_llm: int = 0) -> None:
+    def _judge_seat_tokens(self) -> dict:
+        """Per-seat judge output caps: jury.SEAT_MAX_TOKENS, overridden by the config's
+        ``judge_max_tokens_seat`` (``"kimi=32000"``)."""
+        return {
+            **SEAT_MAX_TOKENS,
+            **parse_seat_tokens(self.cfg.get("judge_max_tokens_seat")),
+        }
+
+    def _jury_usd(self) -> float:
+        """The search pre-check's allowance for one jury: per seat, the larger of
+        ``est_llm_usd`` and the cost of its full output cap at its model's rate, twice (the
+        call and its one answer-now retry, jury.call_judges). A raised seat cap raises this
+        with it; the per-call reservation itself is the guard's worst case at that cap."""
+        est = float(self.cfg.get("est_llm_usd") or 0.0)
+        caps = self._judge_seat_tokens()
+        total = 0.0
+        for j in SEATS:
+            mt = seat_max_tokens(j, int(self.cfg["judge_max_tokens"]), caps)
+            try:
+                out_usd = usd(JUDGE_MODELS[j], out=mt, prices=self.prices)
+            except Exception:  # noqa: BLE001 - unpriced: the call itself is refused
+                out_usd = 0.0
+            total += 2 * max(est, out_usd)
+        return total
+
+    def _precheck(
+        self, what: str, n_runs: int, n_llm: int = 0, jury_usd: float = 0.0
+    ) -> None:
         """Before a search step: stop cleanly (BudgetStop) when its expected cost does not fit
         above the final-stage reserve, so no step is paid for that cannot finish. Only active
-        with a final reserve (``final_reserve_run_usd``)."""
+        with a final reserve (``final_reserve_run_usd``). ``jury_usd``: a jury in the step
+        (``_jury_usd``), on top of ``n_llm`` other calls at ``est_llm_usd``."""
         if self.guard.floor_usd <= 0:
             return
         est = self._est_run_usd()
@@ -723,6 +768,7 @@ class Loop:
             + tail
             + call
             + n_llm * float(self.cfg.get("est_llm_usd") or 0.0)
+            + float(jury_usd)
         )
         room = self.guard.search_headroom()
         if self.tracker:
@@ -2061,11 +2107,13 @@ class Loop:
         (jdir / "prompt.txt").write_text(prompt)
         if hasattr(self.llm, "route") and not self.fake:
             self.llm.route = route_for(self.cfg, "jury", "judge_route")
+        seat_caps = self._judge_seat_tokens()
         verdicts = call_judges(
             self.llm,
             prompt,
             max_tokens=self.cfg["judge_max_tokens"],
             effort=self.cfg["judge_effort"],
+            max_tokens_seat=seat_caps,
         )
         silent = [
             j
@@ -2073,26 +2121,31 @@ class Loop:
             if v.get("error") and v.get("error_class") != "FloorReached"
         ]
         retried = None
-        if len(verdicts) - len(silent) < QUORUM and silent:
-            retried = silent  # one retry of the seats that did not answer
+        # a seat already asked twice (its answer-now retry) is not called again: at most two
+        # calls per seat per jury, which is what _jury_usd prices
+        to_retry = [j for j in silent if not verdicts[j].get("retried_empty")]
+        if len(verdicts) - len(silent) < QUORUM and to_retry:
+            retried = to_retry  # one retry of the seats that did not answer
             again = call_judges(
                 self.llm,
                 prompt,
-                judges=tuple(silent),
+                judges=tuple(to_retry),
                 max_tokens=self.cfg["judge_max_tokens"],
                 effort=self.cfg["judge_effort"],
+                max_tokens_seat=seat_caps,
+                answer_now_retry=False,
             )
-            for j, v in again.items():
-                if not v.get("error"):
-                    verdicts[j] = {**v, "retried": True}
-                else:
-                    verdicts[j]["retry_error"] = v.get("error")
+            merge_quorum_retry(verdicts, again)
         for j, v in verdicts.items():
             raw = v.pop("raw_text", None)
             p = jdir / "raw" / f"{j}.txt"
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(raw if raw is not None else f"(no reply: {v.get('error')})\n")
             v["raw_path"] = str(p)
+            if "raw_text_first" in v:  # the reply before the answer-now retry
+                p1 = jdir / "raw" / f"{j}.first.txt"
+                p1.write_text(v.pop("raw_text_first") or "(empty reply)\n")
+                v["raw_path_first"] = str(p1)
         ag = agree(verdicts)
         if not ag.get("quorum"):
             ag["skipped"] = "jury_quorum_failed"
@@ -2106,6 +2159,13 @@ class Loop:
                 "all_search_runs_passed": all_passed,
                 "skipped": ag.get("skipped"),
                 "retried_seats": retried,
+                "retried_empty": sorted(
+                    j for j, v in verdicts.items() if v.get("retried_empty")
+                ),
+                "seat_max_tokens": {
+                    j: seat_max_tokens(j, self.cfg["judge_max_tokens"], seat_caps)
+                    for j in SEATS
+                },
                 "transcripts_stripped": True,
                 "prompt_chars": len(prompt),
                 "prompt_sha256": sha256_obj(prompt),
@@ -2113,9 +2173,7 @@ class Loop:
                 "agreement": ag,
             },
         )
-        floor_hit = [
-            j for j, v in verdicts.items() if v.get("error_class") == "FloorReached"
-        ]
+        floor_hit = floor_refused(verdicts)
         if floor_hit:
             raise BudgetStop(
                 f"jury{' ' + tag if tag else ''}: judge(s) {floor_hit} refused at the "
@@ -2208,6 +2266,47 @@ class Loop:
             "opened": sorted(opened),
         }
 
+    def _round_search_recs(self, tag: str | None) -> list[dict]:
+        """The incumbent runs the round's jury read: round 1 the H0 search runs, round r the
+        ``search_r<r>`` runs (infra errors and superseded attempts out)."""
+        r = _round_of(tag)
+        stage = "h0" if r <= 1 else f"search_r{r}"
+        search = set((self.state.get("split") or {}).get("search") or [])
+        if not self.runs_path.is_file():
+            return []
+        recs = [
+            x
+            for x in read_jsonl(self.runs_path)
+            if x.get("stage") == stage and x.get("task") in search
+        ]
+        return [x for x in effective(recs) if not is_infra(x)]
+
+    def _validate_spec(self, spec: dict, recs: list[dict], tag: str | None) -> dict:
+        try:  # bounded per run (behaviour.MATCH_TIMEOUT_S); a failure never stops the round
+            val = validate_on(
+                spec, recs, timeout_s=None if self.fake else MATCH_TIMEOUT_S
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded, the A/B still runs
+            val = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+        if (val or {}).get("status") == SPEC_UNVALIDATED:
+            print(
+                f"WARNING {SPEC_UNVALIDATED}: fix {tag or 'r1c1'}: the expected_behaviour "
+                f"spec matched none of the {val['n_read']} incumbent run(s) of this round "
+                "(the A/B still runs; a spec that matches no run of the A/B either is "
+                f"reported null, {SPEC_MATCHED_NOTHING})",
+                file=sys.stderr,
+            )
+        if self.tracker:
+            self.tracker.event(
+                stage="fix",
+                phase="spec_validation",
+                status=(val or {}).get("status"),
+                round=tag,
+                n_read=(val or {}).get("n_read"),
+                n_matched=(val or {}).get("n_matched"),
+            )
+        return val
+
     def _fix(self, finding: dict, cand_name: str, tag: str | None) -> dict:
         """One fixer proposal for ``finding`` on the current incumbent. Round 1 candidate 1
         (tag None) writes fix.json + fix_leak_check.json; later ones rounds/<tag>_fix*.json."""
@@ -2229,6 +2328,7 @@ class Loop:
             note = pend["note"]
             pend["used_by"] = tag
             self._save_state()
+        round_recs = self._round_search_recs(tag)
         res = propose(
             self.llm,
             self.h("incumbent"),
@@ -2242,11 +2342,20 @@ class Loop:
             surface=self._context_surface(),
             require_behaviour=bool(self.cfg.get("require_behaviour_spec")),
             note=note,
+            # what the agent really ran in the failing runs: the spec targets its idioms
+            excerpts=tool_excerpts(round_recs, self.terms),
         )
         if res.get("candidate") and res.get("expected_behaviour"):
             self.state.setdefault("behaviour_specs", {})[res["candidate_sha"]] = res[
                 "expected_behaviour"
             ]
+            # the spec on the round's incumbent runs the jury read, before any A/B run: no
+            # match there is a warning (spec_unvalidated), the A/B still runs
+            val = self._validate_spec(res["expected_behaviour"], round_recs, tag)
+            res["spec_validation"] = val
+            self.state.setdefault("behaviour_validation", {})[res["candidate_sha"]] = (
+                val
+            )
             self._save_state()
         fix_path = (
             self.out / "fix.json"
@@ -2697,6 +2806,7 @@ class Loop:
             spec,
             ctx,
             rendered=getattr(cand, "kind", "text") == "text",
+            pre_ab=(self.state.get("behaviour_validation") or {}).get(cand.sha),
         )
         fixer_note = (
             ignored_note(fc, ctx)
@@ -2771,6 +2881,7 @@ class Loop:
                 else ("infra" if dec.get("infra") else "reject"),
                 candidate_not_in_context=not_in_context,
                 followed_rate=fc.get("rate"),
+                followed_null_reason=fc.get("null_reason"),
                 in_context_rate=fc.get("in_context_rate"),
                 ab_stage=stage,
                 criteria_hash=report["criteria_hash"],
@@ -2973,7 +3084,8 @@ class Loop:
                     f"round {r}: search + jury + one A/B",
                     len(self.state["split"]["search"]) * int(c["k_search"])
                     + self._ab_runs_planned(),
-                    n_llm=4,
+                    n_llm=1,  # the fixer; the jury below is priced per seat
+                    jury_usd=self._jury_usd(),
                 )
                 inc = self.h("incumbent")
                 rec["incumbent"] = {"name": inc.name, "sha": inc.sha}
@@ -3071,6 +3183,15 @@ class Loop:
         if hasattr(self.runner, "final_run_budget_usd"):
             # one fixed ceiling for every final run of both arms (raises BudgetStop up front)
             self.runner.final_run_budget_usd = self._final_budget(test)
+        if self.tracker:  # the run tracker's final_progress total (run_tracker.py)
+            self.tracker.event(
+                stage="final",
+                phase="plan",
+                status="running",
+                n_tasks=len(test),
+                k_final=int(self.cfg["k_final"]),
+                n_runs_total=2 * len(test) * int(self.cfg["k_final"]),
+            )
         self._run_set(
             "final",
             "H0",
