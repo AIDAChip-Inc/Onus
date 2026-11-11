@@ -273,7 +273,8 @@ def dry_run(a, cfg: dict, pool: list[str] | None = None) -> int:
     from pdrl_loop.loop import screen_test_draw
 
     try:
-        ds = make_dataset(a.adapter, Path(a.repo))
+        note = getattr(a, "harness_note", None)
+        ds = make_dataset(a.adapter, Path(a.repo), **({"harness_note": note} if note else {}))
     except Exception as exc:  # noqa: BLE001 - no grader venv on this host
         if not cfg.get("oracle_run"):
             raise

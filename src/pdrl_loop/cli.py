@@ -430,6 +430,14 @@ def build_parser() -> argparse.ArgumentParser:
         "refuses the run",
     )
     r.add_argument(
+        "--harness-note",
+        choices=("neutral", "branded"),
+        default=None,
+        help="wording of the harness note appended to each AnalogCoder prompt: neutral "
+        "(default) or branded (the 2026-11-10 paper run's wording; allowed only under a pinned "
+        "pre-registration, i.e. with --prereg-path and --prereg-sha256)",
+    )
+    r.add_argument(
         "--screen-only",
         action="store_true",
         help="H0 screening only (needs --split-mode screen): every oracle-valid task is "
@@ -1039,6 +1047,21 @@ def shipped_config_declares(a) -> str | None:
     return None
 
 
+def harness_note_refusal(a, prereg: dict | None) -> str | None:
+    """The branded AnalogCoder harness note exists only to reproduce the finished 2026-11-10
+    pre-registered run: it is allowed only when the run pins a pre-registration (a config with
+    ``prereg_path`` + ``prereg_sha256``, as ``paper_analogcoder_claude``). New runs use the
+    neutral note."""
+    if getattr(a, "harness_note", None) != "branded":
+        return None
+    if not prereg or prereg.get("refused") or prereg.get("verified") is False:
+        return (
+            "--harness-note branded is only for a run under a pinned pre-registration "
+            "(--prereg-path + --prereg-sha256) that used it; new runs use the neutral note"
+        )
+    return None
+
+
 def cmd_prereg_check(a) -> int:
     """The launch gate of a pre-registered config: the document must be present here (the
     Mac checkout; the VM ships only the loop) with the pinned hash. 0 also for a config that
@@ -1264,6 +1287,10 @@ def cmd_run(a) -> int:
                 file=sys.stderr,
             )
             return 2
+    note_refused = harness_note_refusal(a, prereg)
+    if note_refused:
+        print(f"refused: {note_refused}", file=sys.stderr)
+        return 2
     from pdrl_loop.loop import check_floors
 
     if a.smoke and str(a.profile or "").startswith("full"):
@@ -1494,10 +1521,12 @@ def cmd_run(a) -> int:
 
         from pdrl_loop.adapters import make_dataset
 
-        ds = make_dataset(adapter, Path(a.repo))
+        note = a.harness_note
+        ds = make_dataset(adapter, Path(a.repo), **({"harness_note": note} if note else {}))
         if pool and hasattr(ds, "set_pool"):
             ds.set_pool(pool)
         tracker.update_manifest(
+            harness_note=getattr(ds, "harness_note", None),
             license=ds.license(),
             dataset_default_exclude=getattr(ds, "default_exclude", None),
             grade_concurrency=getattr(ds, "grade_concurrency", None),

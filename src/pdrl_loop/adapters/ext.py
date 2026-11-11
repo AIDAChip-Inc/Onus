@@ -162,12 +162,18 @@ def _setup_paths(repo: Path) -> None:
 class ExtDataset:
     kind = "ext"
 
-    def __init__(self, benchmark: str, repo: Path) -> None:
+    def __init__(self, benchmark: str, repo: Path, harness_note: str | None = None) -> None:
+        from pdrl_loop.adapters import HARNESS_NOTE_BENCHMARKS
+
         _setup_paths(repo)
         self.benchmark = benchmark
         self.repo = Path(repo)
         mod = importlib.import_module(f"pdrl_bench.{benchmark}")
-        self.ad = mod.make_adapter()
+        kw = {}
+        if harness_note is not None and benchmark in HARNESS_NOTE_BENCHMARKS:
+            kw["harness_note"] = harness_note
+        self.ad = mod.make_adapter(**kw)
+        self.harness_note = getattr(self.ad, "harness_note_style", None)
         self.ad.preflight()  # $0: pinned clone (idempotent) + licence re-check
         self.slice_spec = dict(DEFAULT_SLICE.get(benchmark, {}))
         self._tasks = {t.ref: t for t in self.ad.load(dict(self.slice_spec))}

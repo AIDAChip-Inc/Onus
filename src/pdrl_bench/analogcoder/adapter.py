@@ -40,14 +40,32 @@ SKILL_LIB = "p11_lib.py"
 #: The first-reading slice: 6 tasks across Easy/Medium/Hard, all gold-pass (README).
 READING_SLICE = ["p1", "p5", "p9", "p12", "p15", "p21"]
 
-HARNESS_NOTE = (
-    "\n\n---\n"
-    "Harness instructions (AIDAChip external-benchmark run; not part of the question above): "
+#: The harness note's opening, per style. ``neutral`` is the default for every new run.
+#: ``branded`` is the exact wording of the finished 2026-11-10 pre-registered AnalogCoder paper
+#: run (``prereg/analogcoder_2026-11-10.md``), kept so that run stays reproducible; the loop
+#: allows it only under a pinned pre-registration (``pdrl_loop.cli.harness_note_refusal``).
+HARNESS_NOTE_HEADS = {
+    "neutral": "Harness instructions (benchmark run; not part of the question above): ",
+    "branded": "Harness instructions (AIDAChip external-benchmark run; not part of the question above): ",
+}
+DEFAULT_HARNESS_NOTE = "neutral"
+_HARNESS_NOTE_BODY = (
     f"write your final, complete, runnable PySpice code to the file `{DESIGN_FILE}` in the "
     "project root -- that file is what gets graded (it is run with PySpice and ngspice and checked "
     "by the benchmark's own operating-point and functional checks). Also put the same code in one "
     "```python block in your final reply."
 )
+
+
+def harness_note_text(style: str = DEFAULT_HARNESS_NOTE) -> str:
+    """The note appended to every prompt, in ``style`` (``neutral`` or ``branded``)."""
+    if style not in HARNESS_NOTE_HEADS:
+        raise ValueError(f"unknown harness note style {style!r}: use {sorted(HARNESS_NOTE_HEADS)}")
+    return "\n\n---\n" + HARNESS_NOTE_HEADS[style] + _HARNESS_NOTE_BODY
+
+
+#: The default (neutral) note.
+HARNESS_NOTE = harness_note_text()
 SKILL_NOTE = (
     f" The subcircuit library module `{SKILL_LIB}` referenced above is already in the project "
     "root; import it as shown and do not modify it."
@@ -79,7 +97,10 @@ class AnalogCoderAdapter(ExtBenchmarkAdapter):
     #: One design + a few self-checks; the trivial smoke alone cost $0.37.
     est_task_usd = 3.0
 
-    def __init__(self, skill: bool = True, grade_timeout_s: int = 900) -> None:
+    def __init__(self, skill: bool = True, grade_timeout_s: int = 900,
+                 harness_note: str | None = None) -> None:
+        self.harness_note_style = harness_note or DEFAULT_HARNESS_NOTE
+        self.harness_note = harness_note_text(self.harness_note_style)  # validates the style
         #: AnalogCoder's own headline setting: complex tasks get the op-amp skill
         #: library (upstream ``--skill``; default subcircuits = [11]).
         self.skill = skill
@@ -117,7 +138,7 @@ class AnalogCoderAdapter(ExtBenchmarkAdapter):
             self._rows = None
         tasks = []
         for r in self.rows():
-            prompt = r["prompt"] + HARNESS_NOTE + (SKILL_NOTE if r["skill"] else "")
+            prompt = r["prompt"] + self.harness_note + (SKILL_NOTE if r["skill"] else "")
             tasks.append(Task(
                 ref=f"p{r['id']}", prompt=prompt, category=r["level"],
                 meta={"id": r["id"], "type": r["type"], "level": r["level"], "complex": r["complex"],

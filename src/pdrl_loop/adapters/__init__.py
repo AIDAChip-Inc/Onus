@@ -26,12 +26,18 @@ TOKEN_CLASSES = (
 )
 
 
-def make_dataset(spec: str, repo: Path):
+#: Benchmarks whose adapter takes a ``harness_note`` style (``--harness-note``).
+HARNESS_NOTE_BENCHMARKS = ("analogcoder",)
+
+
+def make_dataset(spec: str, repo: Path, harness_note: str | None = None):
+    """``harness_note`` (``neutral`` / ``branded``) reaches the adapters that append a harness
+    note (``HARNESS_NOTE_BENCHMARKS``); None keeps the adapter's default (neutral)."""
     kind, _, name = spec.partition(":")
     if kind == "ext":
         from pdrl_loop.adapters.ext import ExtDataset
 
-        return ExtDataset(name, repo)
+        return ExtDataset(name, repo, harness_note=harness_note)
     if kind == "tb":
         from pdrl_loop.adapters.tb import TerminalBench
 
