@@ -1,0 +1,12 @@
+# Terminal-Bench 2.1 smoke v2 pool: 10 tasks that pass the harbor oracle agent on the pinned
+# dataset (tb_pin.json; oracle checks 2026-11-06 and 2026-11-08). One task name per line.
+cobol-modernization
+extract-elf
+fix-git
+git-multibranch
+largest-eigenval
+log-summary-date-ranges
+openssl-selfsigned-cert
+overfull-hbox
+prove-plus-comm
+regex-log

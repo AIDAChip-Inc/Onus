@@ -28,6 +28,7 @@ from pathlib import Path
 from pdrl_loop.infra import infra_reason, pair_runs
 from pdrl_loop.results import (
     H0_ARM,
+    HELD_OUT_GROUPS,
     HPD_ARM,
     full_benchmark_breakdown,
     load_runs,
@@ -301,11 +302,13 @@ def rebuild_published(pub: Path, *, config: str | Path | None = None) -> dict:
     final = paired_final(
         pairs, n_boot=cfg["n_boot"], seed=cfg["seed"], level=cfg.get("ci_level", 0.95)
     )
-    breakdown = (
-        full_benchmark_breakdown(pairs, split.get("groups") or {}, cfg)
-        if cfg.get("split_mode") == "full_benchmark"
-        else {}
-    )
+    breakdown = {}
+    if cfg.get("split_mode") == "full_benchmark":
+        breakdown = full_benchmark_breakdown(pairs, split.get("groups") or {}, cfg)
+    elif cfg.get("split_mode") == "held_out":
+        breakdown = full_benchmark_breakdown(
+            pairs, split.get("test_groups") or {}, cfg, names=HELD_OUT_GROUPS
+        )
     abs_ = []
     for p in sorted(pub.glob("ab_report*.json")):
         ab = json.loads(p.read_text())

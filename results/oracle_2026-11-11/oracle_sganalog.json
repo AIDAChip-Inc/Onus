@@ -1,0 +1,503 @@
+{
+ "adapter": "ext:sganalog",
+ "benchmark": "sganalog",
+ "slice_spec": {},
+ "default_exclude": [
+  "sz008",
+  "sz009"
+ ],
+ "n_candidates": 81,
+ "n_pass": 81,
+ "failed": [],
+ "wall_s": 850.4,
+ "workers": 1,
+ "at": "2026-11-11T16:49:24Z",
+ "attempts": [
+  {
+   "task_ref": "sz000",
+   "passed": true,
+   "error": null,
+   "secs": 38.42
+  },
+  {
+   "task_ref": "sz001",
+   "passed": true,
+   "error": null,
+   "secs": 39.63
+  },
+  {
+   "task_ref": "sz002",
+   "passed": true,
+   "error": null,
+   "secs": 40.18
+  },
+  {
+   "task_ref": "sz003",
+   "passed": true,
+   "error": null,
+   "secs": 41.52
+  },
+  {
+   "task_ref": "sz004",
+   "passed": true,
+   "error": null,
+   "secs": 44.17
+  },
+  {
+   "task_ref": "sz005",
+   "passed": true,
+   "error": null,
+   "secs": 44.18
+  },
+  {
+   "task_ref": "sz006",
+   "passed": true,
+   "error": null,
+   "secs": 43.08
+  },
+  {
+   "task_ref": "sz007",
+   "passed": true,
+   "error": null,
+   "secs": 42.14
+  },
+  {
+   "task_ref": "sz010",
+   "passed": true,
+   "error": null,
+   "secs": 43.6
+  },
+  {
+   "task_ref": "sz011",
+   "passed": true,
+   "error": null,
+   "secs": 41.74
+  },
+  {
+   "task_ref": "sz012",
+   "passed": true,
+   "error": null,
+   "secs": 42.3
+  },
+  {
+   "task_ref": "sz013",
+   "passed": true,
+   "error": null,
+   "secs": 43.82
+  },
+  {
+   "task_ref": "sz014",
+   "passed": true,
+   "error": null,
+   "secs": 108.78
+  },
+  {
+   "task_ref": "sz015",
+   "passed": true,
+   "error": null,
+   "secs": 115.16
+  },
+  {
+   "task_ref": "sz016",
+   "passed": true,
+   "error": null,
+   "secs": 111.05
+  },
+  {
+   "task_ref": "vlm000",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm001",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm002",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm003",
+   "passed": true,
+   "error": null,
+   "secs": 0.18
+  },
+  {
+   "task_ref": "vlm004",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm005",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm006",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm007",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm008",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm009",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm010",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm011",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm012",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm013",
+   "passed": true,
+   "error": null,
+   "secs": 0.15
+  },
+  {
+   "task_ref": "vlm014",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm015",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm016",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm017",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm018",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm019",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm020",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm021",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm022",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm023",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm024",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm025",
+   "passed": true,
+   "error": null,
+   "secs": 0.19
+  },
+  {
+   "task_ref": "vlm026",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm027",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm028",
+   "passed": true,
+   "error": null,
+   "secs": 0.19
+  },
+  {
+   "task_ref": "vlm029",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm030",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm031",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm032",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm033",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm034",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm035",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm036",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm037",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm038",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm039",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm040",
+   "passed": true,
+   "error": null,
+   "secs": 0.17
+  },
+  {
+   "task_ref": "vlm041",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm042",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm043",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm044",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm045",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm046",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm047",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm048",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm049",
+   "passed": true,
+   "error": null,
+   "secs": 0.15
+  },
+  {
+   "task_ref": "vlm050",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm051",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm052",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm053",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm054",
+   "passed": true,
+   "error": null,
+   "secs": 0.15
+  },
+  {
+   "task_ref": "vlm055",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm056",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm057",
+   "passed": true,
+   "error": null,
+   "secs": 0.15
+  },
+  {
+   "task_ref": "vlm058",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm059",
+   "passed": true,
+   "error": null,
+   "secs": 0.15
+  },
+  {
+   "task_ref": "vlm060",
+   "passed": true,
+   "error": null,
+   "secs": 0.15
+  },
+  {
+   "task_ref": "vlm061",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm062",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm063",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm064",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  },
+  {
+   "task_ref": "vlm065",
+   "passed": true,
+   "error": null,
+   "secs": 0.16
+  }
+ ]
+}

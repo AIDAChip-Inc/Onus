@@ -299,6 +299,91 @@ def full_benchmark_split(
     }
 
 
+#: Split mode held_out: the rule recorded in split.json (and pre-registered).
+HELD_OUT_RULE = (
+    "HELD-OUT design from the pre-registered prior H0 record of the same agent (a screen): "
+    "headroom = tasks with at least one prior H0 failure, always-pass = every prior H0 run "
+    "passed (tasks without a record are not used). The headroom tasks are dealt to the check "
+    "split (val) and the test split stratified by prior pass rate (loop.stratified_split, "
+    "seeded); search = check; test = the other n_test_headroom headroom tasks plus "
+    "n_test_pass always-pass tasks (seeded shuffle); protected = n_protected further "
+    "always-pass tasks (most prior runs first, ties seeded), never in the test split. No "
+    "test task is ever searched, checked or protected."
+)
+
+
+def parse_held_out_test(v) -> tuple[int, int]:
+    """``"10/10"`` (headroom / always-pass test tasks) -> (10, 10)."""
+    try:
+        h, p = (int(x) for x in str(v).split("/"))
+    except ValueError as exc:
+        raise ValueError(f"held_out_test {v!r}: want HEADROOM/PASS, e.g. 10/10") from exc
+    if h < 1 or p < 0:
+        raise ValueError(f"held_out_test {v!r}: need >= 1 headroom test task")
+    return h, p
+
+
+def held_out_split(
+    pool: list[str],
+    n_val: int,
+    n_test_headroom: int,
+    n_test_pass: int,
+    n_protected: int,
+    seed: int,
+    by_task: dict,
+) -> dict:
+    """Split mode held_out (HELD_OUT_RULE). Pure and seeded: the loop, the dry run and
+    prereg-check get the same split from the same inputs. Halts (SplitTooSmall) when the
+    groups cannot fill the requested sizes (never shrunk)."""
+    order = sorted(dict.fromkeys(pool), key=_task_key)
+    prior, groups = {}, {"headroom": [], "always_pass": [], "no_prior": []}
+    for t in order:
+        v = by_task.get(t) or {}
+        n, p = int(v.get("n") or 0), int(v.get("passes") or 0)
+        g = "no_prior" if n <= 0 else "always_pass" if p >= n else "headroom"
+        groups[g].append(t)
+        prior[t] = {"n": n, "passes": p, "pass_rate": round(p / n, 4) if n else None, "group": g}
+    if len(groups["headroom"]) < n_val + n_test_headroom or n_val < 1:
+        raise Halt(
+            f"split (held_out): {len(groups['headroom'])} headroom task(s) for check "
+            f"{n_val} + test {n_test_headroom}",
+            error_class="SplitTooSmall",
+        )
+    if len(groups["always_pass"]) < n_test_pass + n_protected:
+        raise Halt(
+            f"split (held_out): {len(groups['always_pass'])} always-pass task(s) for test "
+            f"{n_test_pass} + protected {n_protected}",
+            error_class="SplitTooSmall",
+        )
+    rng = random.Random(seed)
+    hr = list(groups["headroom"])
+    rng.shuffle(hr)
+    val, test_h, rest_h, strat = stratified_split(
+        hr, n_val, n_test_headroom, lambda t: prior_stratum(by_task, t), rng
+    )
+    ap = list(groups["always_pass"])
+    rng.shuffle(ap)
+    test_p = ap[:n_test_pass]
+    left = ap[n_test_pass:]
+    rank = {t: i for i, t in enumerate(left)}
+    protected = sorted(left, key=lambda t: (-prior[t]["n"], rank[t]))[:n_protected]
+    key = _task_key
+    val, test_h, test_p = sorted(val, key=key), sorted(test_h, key=key), sorted(test_p, key=key)
+    used = set(val) | set(test_h) | set(test_p) | set(protected)
+    return {
+        "search": list(val),
+        "val": list(val),
+        "test": sorted(test_h + test_p, key=key),
+        "protected": sorted(protected, key=key),
+        "unused": [t for t in order if t not in used],
+        "groups": groups,
+        # the final's breakdown: the test split by prior group
+        "test_groups": {"headroom": test_h, "always_pass": test_p},
+        "stratified": {**strat, "by": "prior_h0_failure_rate (headroom tasks only)"},
+        "prior": prior,
+    }
+
+
 def _task_key(t: str):
     """Natural order of task ids (p2 before p10)."""
     import re
@@ -1159,6 +1244,9 @@ class Loop:
         if c.get("split_mode") == "full_benchmark":
             self._split_full_benchmark(pool, src, excl)
             return
+        if c.get("split_mode") == "held_out":
+            self._split_held_out(pool, src, excl)
+            return
         req = {
             "search": c["n_search"],
             "val": c["n_val"],
@@ -1773,6 +1861,99 @@ class Loop:
             },
         )
 
+    def _split_held_out(self, pool: list[str], src, excl) -> None:
+        """Split mode held_out (HELD_OUT_RULE): check and test both carry headroom tasks from
+        this agent's prior H0 record (a screen), the test split never overlaps search / check
+        / protected. Sizes exact (``--sizes`` = check/check/test, ``held_out_test`` =
+        headroom/pass test tasks); ``expect_pool`` when registered."""
+        c = self.cfg
+        exp = c.get("expect_pool")
+        if exp and sorted(pool, key=_task_key) != sorted(exp, key=_task_key):
+            raise Halt(
+                f"split (held_out): oracle-valid pool {sorted(pool, key=_task_key)} is "
+                f"not the registered pool {sorted(exp, key=_task_key)}",
+                error_class="SplitMismatch",
+            )
+        n_th, n_tp = parse_held_out_test(c.get("held_out_test"))
+        want = (int(c["n_search"]), int(c["n_val"]), int(c["n_test"]))
+        if want != (want[1], want[1], n_th + n_tp):
+            raise Halt(
+                f"split (held_out): --sizes {want} must be check/check/(test headroom + test "
+                f"pass) = {want[1]}/{want[1]}/{n_th + n_tp}",
+                error_class="SplitMismatch",
+            )
+        prior = c.get("prior_h0") or {}
+        by_task = prior.get("by_task") or {}
+        sp = held_out_split(
+            pool, want[1], n_th, n_tp, int(c.get("n_protected") or 0), c["seed"], by_task
+        )
+        split = {k: sp[k] for k in ("search", "val", "test", "protected")}
+        check_overlap(split, smoke=False)
+        power = self._power_gate(split["val"], by_task)
+        registered = {
+            "dataset": self.ds.name,
+            "seed": c["seed"],
+            **split,
+            "rule": HELD_OUT_RULE,
+            "prior_sha256": sha256_obj(prior),
+        }
+        body = {
+            "dataset": self.ds.name,
+            "seed": c["seed"],
+            "split_mode": "held_out",
+            "in_sample": False,
+            "sizes": list(want),
+            "held_out_test": [n_th, n_tp],
+            "n_protected": len(split["protected"]),
+            "pool_rule": "oracle-passing tasks only",
+            "pool_size": len(pool),
+            "groups": sp["groups"],
+            "test_groups": sp["test_groups"],
+            "unused": sp["unused"],
+            "stratified": sp["stratified"],
+            "exclude": sorted(excl),
+            "rule": HELD_OUT_RULE,
+            "prior": sp["prior"],
+            "prior_source": {k: v for k, v in prior.items() if k != "by_task"},
+            "prereg": c.get("prereg"),
+            "power": power,
+            "registered": registered,
+            "registered_sha256": sha256_obj(registered),
+            "split": split,
+            "headroom_guard": {
+                "mode": "held_out",
+                "observed_h0_failures": {"search": split["search"], "val": split["val"]},
+                "source": "prior_h0",
+                "warning": None,
+            },
+        }
+        body["sha256"] = sha256_obj({k: body[k] for k in ("dataset", "seed", "sizes", "split")})
+        body["pool_source"] = src
+        write_json(self.out / "split.json", body)
+        h0 = self._create_h0()
+        self._mark(
+            "split",
+            split=split,
+            split_groups=sp["test_groups"],
+            split_sha256=body["sha256"],
+            registered_sha256=body["registered_sha256"],
+            search_candidates=list(split["search"]),
+            prior_protect_runs={
+                t: [1] * sp["prior"][t]["passes"]
+                + [0] * (sp["prior"][t]["n"] - sp["prior"][t]["passes"])
+                for t in split["protected"]
+            },
+            H0=str(h0.root),
+            incumbent=str(h0.root),
+            sizes={
+                "search": want[0],
+                "val": want[1],
+                "test": want[2],
+                "protected": len(split["protected"]),
+                "screen": want[0],
+            },
+        )
+
     #: Rule of --screen-only (recorded in split.json).
     SCREEN_ONLY_RULE = (
         "screen-only: every oracle-valid task is screened by H0 at screen_k (stage h0); the "
@@ -2221,7 +2402,7 @@ class Loop:
         val = list(split.get("val") or [])
         if c.get("protected_mode") == "control":
             return 2 * (len(val) + len(self._protected_extra())) * int(c["k_ab"])
-        if c.get("protected_mode") in ("screen", "prior", "full_benchmark"):
+        if c.get("protected_mode") in ("screen", "prior", "full_benchmark", "held_out"):
             prot = [t for t in split.get("protected") or [] if t not in val]
             return 2 * (len(val) + len(prot)) * int(c["k_ab"])
         prot = list(split.get("protected") or [])
@@ -2718,6 +2899,7 @@ class Loop:
             elif pmode in (
                 "prior",
                 "full_benchmark",
+                "held_out",
             ):  # the pre-registered prior record
                 pri = self.state.get("prior_protect_runs") or {}
                 prot_runs = {t: list(pri.get(t) or []) for t in prot_split}
@@ -2726,7 +2908,7 @@ class Loop:
                     prot_runs,
                     c["protected_lcb"],
                     mode="all_pass"
-                    if pmode in ("screen", "prior", "full_benchmark")
+                    if pmode in ("screen", "prior", "full_benchmark", "held_out")
                     else pmode,
                 )
                 if prot_runs
@@ -2851,7 +3033,7 @@ class Loop:
             if pmode == "prior"
             else "pre-registered fixed subset of the always-pass tasks (distinct from the "
             "check split)"
-            if pmode == "full_benchmark"
+            if pmode in ("full_benchmark", "held_out")
             else "H0 protect runs",
             protected_selection=prot,
             protected=protected,

@@ -46,7 +46,9 @@ split -> h0 -> jury -> fix -> dispose (A/B) -> final -> results
   solution passes the dataset's own grader (a $0 *oracle* check). Protected tasks are picked
   here too. Modes: `default`, `screen` (H0 screens every eligible task and headroom tasks go to
   val and search), `smoke`, `prior`, `full_benchmark` (in-sample, as MILO scores its benchmark;
-  only under a pinned pre-registration that declares it).
+  only under a pinned pre-registration that declares it), `held_out` (check and test both get
+  headroom tasks from the agent's prior H0 screen; no test task is ever searched, checked or
+  protected).
 - **h0.** The agent runs the starting harness H0 on the search tasks. For the bare agent, H0 is
   the neutral system prompt, byte-identical to the bare baseline.
 - **jury (propose, part 1).** Three judges (Claude, GPT, Kimi) read the H0 transcripts with all
@@ -98,14 +100,16 @@ The protocol in detail: [`docs/protocol.md`](docs/protocol.md).
 | `src/pdrl_loop/` | the loop (`python -m pdrl_loop ...`), stdlib only so it ships to a VM as-is |
 | `src/pdrl_loop/adapters/` | datasets: `ext.py` (VerilogEval, RTLLM, CVDP, SGAnalog, AnalogCoder via `pdrl_bench`), `tb.py` (Terminal-Bench 2.1 via harbor), `exclusions.json`, the CVDP proxy-oracle record |
 | `src/pdrl_loop/sandbox/` | Linux cage, egress proxy, analog tool exposure |
-| `src/pdrl_loop/configs/` | run profiles: `smoke_v2`, `full_analogcoder`, `paper_analogcoder_claude` (pre-registered) |
+| `src/pdrl_loop/configs/` | run profiles: `screen_claude`, `smoke_v2`, `full_claude`, `full_analogcoder`, `paper_analogcoder_claude` (pre-registered), `paper_sganalog_claude` (draft); `tb_pool_smoke_v2.txt` |
 | `src/pdrl_loop/plugins.py` | the optional agent-plugin interface (non-bare agents) |
 | `src/pdrl_loop/tests/` | `selftest*.py`, the $0 offline self-checks (`python -m pdrl_loop selftest`) |
 | `src/pdrl_bench/` | vendored benchmark adapters + bare driver + macOS cage ([provenance and licences](src/pdrl_bench/PROVENANCE.md)) |
 | `prereg/` | pre-registration documents, pinned by sha256 in the configs that run them |
 | `fleet/` | local-side GCE fleet scripts; `fleet/remote/` runs on the VMs |
+| `scripts/run_experiment.sh` | one entry point per benchmark and experiment kind (plan, verify, screen, smoke, full, paper; [catalogue](docs/experiments.md)) |
 | `scripts/run_env.sh` | local launcher (EDA env + driver python) |
-| `docs/` | protocol and results summaries |
+| `docs/` | protocol, [experiment catalogue](docs/experiments.md), results summaries, [reproduction guides](docs/reproduce/analogcoder_2026-11-11.md) |
+| `results/` | published artifacts: the AnalogCoder paper run, the CVDP / SGAnalog screens, the $0 oracle records |
 | `tests/` | pytest suite ($0, offline) |
 
 Data, state and secrets never enter the repo (`.gitignore` blocks them in case one is pointed
@@ -121,6 +125,18 @@ inside the tree):
 | `PDRL_PROJECT`, `PDRL_ACCOUNT` | unset (required for gcloud) | GCP project and fleet service account, in `fleet/fleet.env` ([example](fleet/fleet.env.example)) |
 | `PDRL_REGION`, `PDRL_ZONE` | `us-west1`, `us-west1-b` | where VMs are created |
 | `PDRL_EXTRA_HOME_DENIES` | unset | extra secret files the macOS cage must deny (`:`-separated) |
+
+## Experiments
+
+Every experiment kind on every benchmark (screens, smokes, full and paper runs, the $0 checks),
+with configs, caps, measured costs and times: [`docs/experiments.md`](docs/experiments.md).
+One command runs any of them end to end (VM, keys, $0 verify, launch, follow, teardown); paid
+kinds need an explicit cap and `--yes-spend`:
+
+```bash
+bash scripts/run_experiment.sh sganalog plan --for screen --cap 45            # $0, local
+bash scripts/run_experiment.sh sganalog screen --cap 45 --yes-spend           # paid
+```
 
 ## Run the tests ($0, offline)
 

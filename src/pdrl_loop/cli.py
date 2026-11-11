@@ -265,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument(
         "--protected-mode",
-        choices=("wilson", "all_pass", "control", "screen", "prior", "full_benchmark"),
+        choices=("wilson", "all_pass", "control", "screen", "prior", "full_benchmark", "held_out"),
         default="wilson",
         help="protected-task qualification: plan Wilson LCB rule, (smoke) all H0 protect runs "
         "pass, or (control) the val tasks the incumbent passes in >= --protected-min-passes "
@@ -378,7 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument(
         "--split-mode",
-        choices=("default", "screen", "smoke", "prior", "full_benchmark"),
+        choices=("default", "screen", "smoke", "prior", "full_benchmark", "held_out"),
         default="default",
         help="screen: test drawn first; every other eligible task screened by H0 at --screen-k; "
         "headroom tasks (pass rate < 1) -> val/search, saturated ones -> protected only. "
@@ -388,6 +388,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument(
         "--screen-k", type=int, default=2, help="H0 runs per task in split mode screen"
+    )
+    r.add_argument(
+        "--held-out-test",
+        default=None,
+        help="split mode held_out: HEADROOM/PASS test tasks (e.g. 10/10); --sizes is "
+        "check/check/(HEADROOM+PASS) (loop.HELD_OUT_RULE)",
     )
     r.add_argument(
         "--prior-h0",
@@ -1161,7 +1167,12 @@ def config_power(d: dict) -> dict | None:
     """The best-case A/B power (plan.acceptance_power) of a raw config's registered check
     split, per prior_h0 entry: split mode full_benchmark (or prior) with an ``expect_pool``
     and a prior H0 record. None when the config registers no such split."""
-    from pdrl_loop.loop import full_benchmark_split, prior_split
+    from pdrl_loop.loop import (
+        full_benchmark_split,
+        held_out_split,
+        parse_held_out_test,
+        prior_split,
+    )
     from pdrl_loop.plan import acceptance_power
 
     mode, pool, ph = (
@@ -1169,7 +1180,7 @@ def config_power(d: dict) -> dict | None:
         _pool_list(d.get("expect_pool")),
         d.get("prior_h0"),
     )
-    if mode not in ("prior", "full_benchmark") or not pool or not isinstance(ph, dict):
+    if mode not in ("prior", "full_benchmark", "held_out") or not pool or not isinstance(ph, dict):
         return None
     entries = (
         {"prior_h0": ph}
@@ -1192,6 +1203,16 @@ def config_power(d: dict) -> dict | None:
             try:
                 val = full_benchmark_split(
                     pool, int(d.get("n_protected") or 0), cfg["seed"], bt
+                )["val"]
+            except Exception as exc:  # noqa: BLE001 - a split that halts cannot accept
+                out[k] = {"can_accept": False, "error": str(exc)}
+                continue
+        elif mode == "held_out":
+            try:
+                h, p = parse_held_out_test(d.get("held_out_test"))
+                n_v = int(str(d.get("sizes")).split("/")[1])
+                val = held_out_split(
+                    pool, n_v, h, p, int(d.get("n_protected") or 0), cfg["seed"], bt
                 )["val"]
             except Exception as exc:  # noqa: BLE001 - a split that halts cannot accept
                 out[k] = {"can_accept": False, "error": str(exc)}
@@ -1298,8 +1319,9 @@ def cmd_run(a) -> int:
         "expect_model": a.expect_model,
         "expect_pool": _pool_list(a.expect_pool),
         "allow_unpowered": a.allow_unpowered,
+        "held_out_test": a.held_out_test,
     }
-    prior_modes = ("prior", "full_benchmark")
+    prior_modes = ("prior", "full_benchmark", "held_out")
     if a.split_mode in prior_modes or a.protected_mode in prior_modes:
         err = None
         try:
@@ -1314,6 +1336,18 @@ def cmd_run(a) -> int:
                 "prior / full_benchmark split and protected modes go together"
             )
             err = f"{pair}; {err}" if err else pair
+        if a.split_mode == "held_out":
+            from pdrl_loop.loop import parse_held_out_test
+
+            try:
+                h, p = parse_held_out_test(a.held_out_test)
+                if (n_s, n_t) != (n_v, h + p):
+                    raise ValueError(
+                        f"split mode held_out: --sizes {a.sizes} must be "
+                        f"CHECK/CHECK/{h + p} (check = search; test = {h} headroom + {p} pass)"
+                    )
+            except ValueError as exc:
+                err = f"{err}; {exc}" if err else str(exc)
         if err:
             print(f"refused: {err}", file=sys.stderr)
             return 2

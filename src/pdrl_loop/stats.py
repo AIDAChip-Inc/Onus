@@ -174,6 +174,15 @@ def criteria(
         )
         c.pop("protected_lcb")
         c.pop("protected_z")
+    elif protected_mode == "held_out":
+        c["protected_mode"] = protected_mode
+        c["protected_rule"] = (
+            "a pre-registered fixed subset of the always-pass tasks (every run of this "
+            "agent's prior H0 record passed), distinct from the check split and from the "
+            "held-out test split; both arms run them at k_ab in every A/B"
+        )
+        c.pop("protected_lcb")
+        c.pop("protected_z")
     elif protected_mode != "wilson":  # the plan rule hashes exactly as before
         c["protected_mode"] = protected_mode
         c["protected_rule"] = (

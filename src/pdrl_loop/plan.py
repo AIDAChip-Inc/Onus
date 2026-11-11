@@ -41,7 +41,7 @@ def counts(cfg: dict, n_screen: int, *, candidates: int) -> dict:
     # always_pass SEARCH tasks, the dry run passes their count as n_protected)
     n_p = (
         int(cfg.get("n_protected") or 0)
-        if cfg.get("protected_mode") in ("screen", "prior", "full_benchmark")
+        if cfg.get("protected_mode") in ("screen", "prior", "full_benchmark", "held_out")
         else 0
     )
     if cfg.get("split_mode") == "screen":
@@ -314,7 +314,7 @@ def dry_run(a, cfg: dict, pool: list[str] | None = None) -> int:
             if not x.get("passed") and x.get("task_ref") not in set(excl)
         ]
     cat = ds.category if (cfg.get("stratify") and hasattr(ds, "category")) else None
-    prior_sp = fb_sp = None
+    prior_sp = fb_sp = ho_sp = None
     if (
         cfg.get("split_mode") == "smoke"
     ):  # the loop's _split_smoke rule, shown before any run
@@ -355,6 +355,20 @@ def dry_run(a, cfg: dict, pool: list[str] | None = None) -> int:
             (cfg.get("prior_h0") or {}).get("by_task") or {},
         )
         test, rest = fb_sp["test"], fb_sp["search"]
+    elif cfg.get("split_mode") == "held_out":  # the loop's own split function
+        from pdrl_loop.loop import held_out_split, parse_held_out_test
+
+        h, p = parse_held_out_test(cfg.get("held_out_test"))
+        ho_sp = held_out_split(
+            ids,
+            int(cfg["n_val"]),
+            h,
+            p,
+            int(cfg.get("n_protected") or 0),
+            cfg["seed"],
+            (cfg.get("prior_h0") or {}).get("by_task") or {},
+        )
+        test, rest = ho_sp["test"], ho_sp["search"]
     else:
         test, rest = ids[: int(cfg["n_test"])], ids[int(cfg["n_test"]) :]
     lo_hi = (a.est_run_usd_range or "").split(",")
@@ -485,6 +499,18 @@ def dry_run(a, cfg: dict, pool: list[str] | None = None) -> int:
             "pool_matches": None if not exp else sorted(ids) == sorted(exp),
             "power": acceptance_power(cfg, fb_sp["val"], by_task),
         }
+    if ho_sp is not None:
+        by_task = (cfg.get("prior_h0") or {}).get("by_task") or {}
+        exp = cfg.get("expect_pool")
+        plan["held_out"] = {
+            "check": {t: ho_sp["prior"][t] for t in ho_sp["val"]},
+            "test_headroom": {t: ho_sp["prior"][t] for t in ho_sp["test_groups"]["headroom"]},
+            "test_pass": {t: ho_sp["prior"][t] for t in ho_sp["test_groups"]["always_pass"]},
+            "protected": ho_sp["protected"],
+            "unused": ho_sp["unused"],
+            "pool_matches": None if not exp else sorted(ids) == sorted(exp),
+            "power": acceptance_power(cfg, ho_sp["val"], by_task),
+        }
     _print(plan)
     write = Path(work) / "plan.json"
     write.parent.mkdir(parents=True, exist_ok=True)
@@ -572,6 +598,25 @@ def _full_benchmark_lines(fb: dict | None) -> list[str]:
     ]
 
 
+def _held_out_lines(ho: dict | None) -> list[str]:
+    """Split mode held_out: check / test groups with their prior H0 passes/runs, power."""
+    if not ho:
+        return []
+
+    def fmt(d: dict) -> str:
+        return ", ".join(f"{t} {v['passes']}/{v['n']}" for t, v in d.items()) or "none"
+
+    return [
+        "HELD OUT: the test split shares no task with search / check / protected",
+        f"  check = search, headroom ({len(ho['check'])}): {fmt(ho['check'])}",
+        f"  test headroom ({len(ho['test_headroom'])}): {fmt(ho['test_headroom'])}",
+        f"  test always-pass ({len(ho['test_pass'])}): {fmt(ho['test_pass'])}",
+        f"  protected (fixed, always-pass, not in test): {', '.join(ho['protected'])}",
+        f"  unused: {len(ho['unused'])}; registered pool matches: {ho['pool_matches']}",
+        *_power_line(ho.get("power") or {}, "check"),
+    ]
+
+
 def _print(p: dict) -> None:
     t, e = p["tasks"], p["estimate"]
     rest_key = "screen" if "screen" in t else "rest"
@@ -592,6 +637,7 @@ def _print(p: dict) -> None:
         f"{rest_key} ({len(t[rest_key])}): {', '.join(t[rest_key])}",
         *_prior_lines(p.get("prior_split")),
         *_full_benchmark_lines(p.get("full_benchmark")),
+        *_held_out_lines(p.get("held_out")),
         f"requested sizes: {t['sizes_requested']}; planned: {t['sizes_planned']}",
         f"reps: {p['reps']}",
         f"per turn: ${p['per_turn_usd']['low']:.2f}-${p['per_turn_usd']['high']:.2f} "

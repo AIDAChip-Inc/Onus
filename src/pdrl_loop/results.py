@@ -497,14 +497,21 @@ BREAKDOWN_GROUPS = (
     ("always_pass", "always-pass tasks (every prior H0 run passed)"),
     ("no_prior", "tasks without a prior H0 record (final only)"),
 )
+#: Split mode held_out: the test split by prior group (none of it searched or checked).
+HELD_OUT_GROUPS = (
+    ("headroom", "held-out headroom tasks (>= 1 prior H0 failure; never searched or checked)"),
+    ("always_pass", "held-out always-pass tasks (every prior H0 run passed)"),
+)
 
 
-def full_benchmark_breakdown(pairs: dict, groups: dict, cfg: dict) -> dict:
+def full_benchmark_breakdown(
+    pairs: dict, groups: dict, cfg: dict, names=BREAKDOWN_GROUPS
+) -> dict:
     """The full-benchmark final split by the registered task groups: the same paired
     statistic (paired_final) on each group's tasks. Descriptive: the headline is over all
     tasks."""
     out = {}
-    for g, what in BREAKDOWN_GROUPS:
+    for g, what in names:
         ts = [t for t in groups.get(g) or [] if t in pairs]
         if not groups.get(g):
             continue
@@ -661,6 +668,11 @@ def run_results(
         out["label"] = FULL_BENCHMARK_LABEL
         out["breakdown"] = full_benchmark_breakdown(
             pairs, state.get("split_groups") or {}, cfg
+        )
+    elif cfg.get("split_mode") == "held_out":
+        out["in_sample"] = False
+        out["breakdown"] = full_benchmark_breakdown(
+            pairs, state.get("split_groups") or {}, cfg, names=HELD_OUT_GROUPS
         )
     if out["smoke"]:
         out["label"] = SMOKE_OVERLAP_LABEL if cfg.get("smoke") else SMOKE_LABEL
