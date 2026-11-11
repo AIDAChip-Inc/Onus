@@ -12,6 +12,8 @@
   python -m pdrl_loop prior-h0 --runs ~/pdrl-runs --adapter ext:rtllm --model claude-opus-5-5
   python -m pdrl_loop summarize --runs ~/pdrl-runs --out ~/pdrl-runs/_summary/smoke_v2.md
   python -m pdrl_loop rebuild-results --run ~/pdrl-runs/<run_id>   # $0: results files again
+  python -m pdrl_loop rebuild-results --published results/<name>   # $0: re-derive published numbers
+  python -m pdrl_loop publish-results --run ~/pdrl-runs/<run_id> --out results/<name>
   python -m pdrl_loop annotate --run ~/pdrl-runs/<run_id> --note "..." [--seeded-from ID]
       [--cap-from 17 --cap-to 17.5]                              # $0: provenance note
   python -m pdrl_loop run ... --seed-from ~/pdrl-runs/<halted run> --cap-usd 18  # new id, reuse runs
@@ -494,7 +496,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="$0: regenerate results.json / final_results.json / results.md of a run dir "
         "from its runs.jsonl, calls.jsonl and ledger (no model call)",
     )
-    rb.add_argument("--run", required=True, help="run dir")
+    rbw = rb.add_mutually_exclusive_group(required=True)
+    rbw.add_argument("--run", help="run dir")
+    rbw.add_argument(
+        "--published",
+        help="a published results dir (publish-results output, e.g. results/<name>): "
+        "recompute the final, its breakdown, each A/B decision and the spend from its "
+        "runs.csv / model_calls.csv and check them against its results.json and "
+        "ab_report*.json (read-only; exit 1 on any mismatch)",
+    )
+    rb.add_argument(
+        "--config",
+        default=None,
+        help="--published: config NAME or PATH for the statistics (default: the manifest's)",
+    )
+    pr = sub.add_parser(
+        "publish-results",
+        help="$0: write a finished run's publishable files (aggregates, per-run pass/fail "
+        "table, harness diffs; no transcripts, task text or grader output; machine paths, "
+        "VM host and GCP project scrubbed)",
+    )
+    pr.add_argument("--run", required=True, help="finished run dir")
+    pr.add_argument("--out", required=True, help="output dir")
+    pr.add_argument(
+        "--oracle", default=None, help="the oracle file the run used (published scrubbed)"
+    )
     an = sub.add_parser(
         "annotate",
         help="$0: append a provenance annotation to a run (an 'annotation' event in "
@@ -1809,6 +1835,42 @@ def main(argv=None) -> int:
         from pdrl_loop.tests.selftest import main as st
 
         return st()
+    if a.cmd == "publish-results":
+        from pdrl_loop.publish import publish_run
+
+        rd = Path(a.run)
+        if not (rd / "final_results.json").is_file():
+            print(f"refused: {rd} has no final_results.json", file=sys.stderr)
+            return 2
+        out = publish_run(rd, Path(a.out), oracle=Path(a.oracle) if a.oracle else None)
+        print(json.dumps({"out": a.out, "written": out}, indent=1))
+        return 0
+    if a.cmd == "rebuild-results" and a.published:
+        from pdrl_loop.publish import rebuild_published
+
+        rb = rebuild_published(Path(a.published), config=a.config)
+        f = rb["final"]
+        print(
+            f"final: H0 {100 * f['h0']['pass_rate']:.1f}%  H-PD {100 * f['hpd']['pass_rate']:.1f}%"
+            f"  delta {f['delta_pp']:+} pp  95% CI {f['delta_ci_pp']}  p_gain "
+            f"{f['permutation']['p_gain']:.4f}  ({f['reading']})"
+        )
+        for x in rb["ab"]:
+            d = x["decision"]
+            print(
+                f"{x['stage']}: accept={d['accept']} lower bound "
+                f"{d['bootstrap'].get('lower_bound')} p_gain {d['permutation']['p_gain']}"
+            )
+        s = rb["spend"]
+        print(
+            f"spend: agent runs ${s['agent_runs_usd']:.2f} ({s['n_agent_runs']} runs) + "
+            f"judges/fixer ${s['judges_fixer_usd']:.2f} = ${s['total_usd']:.2f}"
+        )
+        bad = [c for c in rb["checks"] if not c["ok"]]
+        for c in bad:
+            print(f"MISMATCH {c['check']}: rebuilt {c['rebuilt']} published {c['published']}")
+        print(f"{len(rb['checks']) - len(bad)}/{len(rb['checks'])} checks match the published files")
+        return 0 if rb["ok"] else 1
     if a.cmd == "rebuild-results":
         from pdrl_loop.results import rebuild_results
         from pdrl_loop.tracking import code_hash

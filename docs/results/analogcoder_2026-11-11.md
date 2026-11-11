@@ -94,3 +94,5 @@ no cap raised).
 In-sample (registered; nothing was accepted, so there is no selection effect to discount);
 a small check set (4 headroom tasks); thin prior records for some tasks; one benchmark and one
 model generation.
+
+Full artifacts (per-run table, harness diffs, A/B reports): [`results/analogcoder_2026-11-11/`](../../results/analogcoder_2026-11-11/README.md). How to run it again: [`docs/reproduce/analogcoder_2026-11-11.md`](../reproduce/analogcoder_2026-11-11.md).

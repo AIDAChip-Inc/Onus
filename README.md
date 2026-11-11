@@ -207,6 +207,12 @@ Result of the 2026-11-11 run (aggregate numbers only):
 no harness change passed the acceptance test; the final delta (+3.2 points, 95% CI -3.2 to
 +10.5) was not proven.
 
+**Reproduce it:** [`docs/reproduce/analogcoder_2026-11-11.md`](docs/reproduce/analogcoder_2026-11-11.md)
+(clean machine to compared numbers). The published per-run table and aggregates are in
+[`results/analogcoder_2026-11-11/`](results/analogcoder_2026-11-11/README.md);
+`python -m pdrl_loop rebuild-results --published results/analogcoder_2026-11-11` re-derives
+every published number from that table at $0 (also a test).
+
 The AnalogCoder prompts end with a short harness note. Its wording is `neutral` by default;
 the paper config sets `"harness_note": "branded"` to reproduce the wording that run was
 registered with, and `--harness-note branded` is refused without a pinned pre-registration
