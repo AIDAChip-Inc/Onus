@@ -22,6 +22,12 @@ jobs:
       - name: Shell syntax
         run: |
           for f in $(git ls-files '*.sh'); do bash -n "$f"; done
+      - name: Kit and customer name guard
+        # The banned list lives only in the repo secret (never committed); without it (forks,
+        # PRs from forks get no secrets) the step skips with a notice.
+        env:
+          PDRL_BANNED_NAMES_REGEX: ${{ secrets.PDRL_BANNED_NAMES_REGEX }}
+        run: python3 scripts/check_banned_names.py
       - name: Ruff
         run: uv run ruff check .
       - name: Pytest
