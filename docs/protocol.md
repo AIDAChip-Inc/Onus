@@ -35,7 +35,15 @@ it is more specific.
 3. **jury.** Three judges (Claude, GPT, Kimi; one seat each) read the stripped transcripts and
    name finding classes. A class needs 2 of the 3 seats. Fewer than 2 seats answering: the
    silent seats are retried once, then the round is `jury_quorum_failed`. No failed search run:
-   no judge is called and the search stops.
+   no judge is called and the search stops. Each seat has its own output cap
+   (`jury.SEAT_MAX_TOKENS`, Kimi 32,000; `--judge-max-tokens-seat kimi=32000` overrides): a
+   reasoning model spends its reasoning inside that cap. A seat whose reply has no parseable
+   JSON (an empty reply, or an explicit `null` findings field) is asked once more with "answer
+   in the required JSON now" (`retried_empty`; the first reply is kept in
+   `raw/<seat>.first.txt`); still none, it is a missing vote under the same 2-of-3 rule. The
+   cost guard reserves each call at its seat's cap, and the round pre-check prices the jury per
+   seat, twice for the retry. A quorum retry refused at the final-stage reserve is a budget
+   stop, not `jury_quorum_failed`.
 4. **fix.** For an agreed class, the fixer proposes one harness change, a declarative unit test
    (`must_contain` / `must_not_contain` over the rendered prompt) and, where required, an
    `expected_behaviour` spec (regexes over the agent's own tool calls and text). Rejected
@@ -78,6 +86,23 @@ rejected A/B whose candidate was in context but followed in fewer than half of i
 next fixer of the same class is told so. For a text harness every file is in the prompt, so the
 in-context rate is 1.0 by construction; Terminal-Bench runs check it against the captured
 session prompt.
+
+The spec is grounded in what the agent really does:
+
+- The fixer prompt carries verbatim excerpts of the tool calls the agent made in the round's
+  failing runs (`behaviour.tool_excerpts`: tool name + JSON input, never output, leak terms
+  redacted, at most 30 items / 7,000 chars), and the patterns are asked for on those idioms.
+- Before the A/B the spec is checked on the round's incumbent runs (`behaviour.validate_on`,
+  `spec_validation` in fix.json and the state). No match there is a `spec_unvalidated`
+  warning; the A/B still runs.
+- After the A/B, a spec that matched no B run, no A run and none of those incumbent runs is
+  unreliable: `rate` and `control_rate` are null with `null_reason: spec_matched_nothing`,
+  `reliable: false`, and no "not acted on" note goes to the next fixer. `ab_report.json`,
+  `results.json` and `results.md` report it (results.md marks the A/B UNRELIABLE; the final
+  H-PD rate is null when every accepted change's spec matched nothing). The other unreliable
+  reasons: `no_spec` (nothing to measure), `no_matchable_runs` (no scored B or control
+  transcript could be matched), and `spec_baseline_unchecked` (0 in both arms but the pre-A/B
+  check was unavailable: the rates stand and the note is sent, flagged).
 
 ## Leak guards
 

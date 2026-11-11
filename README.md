@@ -15,19 +15,21 @@ paired A/B on fresh runs shows a gain and nothing protected regresses.
   `9349e8dcd23db9cdd51286ef5b5396f992c66499` (origin/main, 2026-11-11), package
   `aida-evaluation/pdrl/` plus the benchmark adapters it imports. It includes the merged PD-RL
   PRs #8005 (`--screen-only`), #8127 (AnalogCoder paper run) and #8196 (paper-run infra fixes).
-  The measurement-fixes branch `abdu/pdrl-measure-fixes` was not merged at extraction time and
-  is **still to sync**.
+- **#8234 synced.** The measurement fixes of `AIDAChip-Inc/Technical_Architecture` PR #8234
+  are ported from its final head, commit `ce4963e06d` (followed-change grounding and the
+  `spec_unvalidated` / `spec_matched_nothing` checks, per-seat judge output caps with one
+  empty-reply retry, teardown key-shred logging and absence checks, the `tracker` command).
+  The package-fixer half of that PR (excerpts for the agent-package fixer) belongs to the
+  product plugin; here a plugin's `propose_package` receives them as the `excerpts` keyword.
 - **Fresh history.** No monorepo history was carried over.
 - **Bare Claude only.** Paper runs use the bare Claude Code CLI (`claude -p` in a sandbox, text
   harness). The product-agent runner (the Aida+ arm: product child process, agent-package
   harness, package fixer, its host lock and MCP policy) stays in the monorepo and is not here.
   A non-bare agent can be added through the agent-plugin interface (`src/pdrl_loop/plugins.py`);
   none ships.
-- **Source of truth.** This repository becomes the main copy of PD-RL once its PR #1 merges
-  and `AIDAChip-Inc/Technical_Architecture` PR #8234 (measurement fixes: followed-change
-  grounding, Kimi judge retry, teardown, run tracker) is synced here. After that,
-  Technical_Architecture keeps only the Aida+ product plugin (the plugin-interface agent); every
-  other PD-RL change lands here. Until then, port PD-RL changes in both places.
+- **Source of truth.** This repository is now the main copy of PD-RL code: every PD-RL change
+  lands here first. `AIDAChip-Inc/Technical_Architecture` keeps only the product-agent plugin
+  (the plugin-interface agent) and no longer carries PD-RL changes of its own.
 - **No project licence yet** (see above). The upstream licence texts of the vendored
   benchmark adapters are in [`LICENSES/`](LICENSES/README.md), with provenance in
   `src/pdrl_bench/PROVENANCE.md`; no benchmark data is committed.
@@ -165,6 +167,15 @@ bash $F/follow_run.sh pdrl-eda "$RID"              # pulls the run dir after eve
 bash $F/teardown_sync.sh && bash $F/teardown_all.sh && bash $F/teardown_verify.sh
 ```
 
+`teardown_all.sh` shreds each VM's key file first (one `KEYS <vm> result=...` line per VM),
+then deletes instances, disks, firewall rules, subnet and VPC, and saves its full log under
+`$PDRL_STORE/_fleet/teardown/<utc stamp>/teardown_all.log`. A resource counts as deleted when a
+re-list by its exact name (and zone or region) no longer shows it, with one delete retry; the
+gcloud exit code alone is not trusted. It exits 1 on any FAIL, including a reachable VM whose
+key file was not shredded. With `PDRL_TRACKER_OUT=<file.json>` set, `follow_run.sh` refreshes
+the live tracker after every pull (`PDRL_TRACKER_LABEL` names the entry); the tracker keeps
+notes and status overrides across refreshes and is written under a lock as strict JSON.
+
 `launch_run.sh` computes the run id locally, ships `src/` and `fleet/remote/` into a fresh,
 never-reused `~/pdrl/code/<loop hash>-...` dir on the VM and starts the run detached from it; the
 VM refuses the run when its loop code hash differs. `bash $F/dryrun_vm.sh eda|tb` runs the same
@@ -206,6 +217,8 @@ registered with, and `--harness-note branded` is refused without a pinned pre-re
 ```bash
 python -m pdrl_loop rebuild-results --run "$PDRL_STORE/<run_id>"     # regenerate results from the run's own logs
 python -m pdrl_loop annotate --run "$PDRL_STORE/<run_id>" --note "..."  # append provenance only
+python -m pdrl_loop tracker --run [LABEL=]"$PDRL_STORE/<run_id>" --out tracker.json \
+  [--status LABEL=TEXT] [--note LABEL=TEXT]                                # live tracker, read-only
 python -m pdrl_loop summarize --runs "$PDRL_STORE" --out "$PDRL_STORE/_results/comparison.md"
 python -m pdrl_loop prior-h0 --runs "$PDRL_STORE" --adapter ext:<ds> --csv fail
 ```
