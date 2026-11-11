@@ -23,10 +23,14 @@ paired A/B on fresh runs shows a gain and nothing protected regresses.
   harness, package fixer, its host lock and MCP policy) stays in the monorepo and is not here.
   A non-bare agent can be added through the agent-plugin interface (`src/pdrl_loop/plugins.py`);
   none ships.
-- **The monorepo keeps its copy** for now (PRs are in flight there). Until it switches over,
-  port PD-RL changes in both places.
-- **No licence yet** (see above). Each vendored benchmark adapter keeps its upstream licence
-  notice (`src/pdrl_bench/PROVENANCE.md`); no benchmark data is committed.
+- **Source of truth.** This repository becomes the main copy of PD-RL once its PR #1 merges
+  and `AIDAChip-Inc/Technical_Architecture` PR #8234 (measurement fixes: followed-change
+  grounding, Kimi judge retry, teardown, run tracker) is synced here. After that,
+  Technical_Architecture keeps only the Aida+ product plugin (the plugin-interface agent); every
+  other PD-RL change lands here. Until then, port PD-RL changes in both places.
+- **No project licence yet** (see above). The upstream licence texts of the vendored
+  benchmark adapters are in [`LICENSES/`](LICENSES/README.md), with provenance in
+  `src/pdrl_bench/PROVENANCE.md`; no benchmark data is committed.
 
 ## How the loop works
 
@@ -176,9 +180,10 @@ and whether the cap fits. GCE compute is not metered by the loop (smoke fleet: a
 
 `prereg/analogcoder_2026-11-10.md` registers the AnalogCoder paper run (full benchmark,
 in-sample; 2 rounds x 1 candidate; k_ab = k_final = 5; acceptance and caps as registered). It
-covers two arms; this repository carries the plain-Claude arm
-(`--config paper_analogcoder_claude`). The document is kept byte-identical because its sha256
-is pinned in the config:
+also covered an internal arm (an AIDAChip product agent) whose runner is not in this
+repository and whose results are not published here; this repository carries the plain-Claude
+arm (`--config paper_analogcoder_claude`). The document is kept byte-identical because its
+sha256 is pinned in the config:
 
 ```bash
 python -m pdrl_loop prereg-check --config paper_analogcoder_claude --repo .
@@ -188,7 +193,13 @@ python -m pdrl_loop run --adapter ext:analogcoder --config paper_analogcoder_cla
 
 Result of the 2026-11-11 run (aggregate numbers only):
 [`docs/results/analogcoder_2026-11-11.md`](docs/results/analogcoder_2026-11-11.md). In short:
-no harness change passed the acceptance test for either agent; final deltas were not proven.
+no harness change passed the acceptance test; the final delta (+3.2 points, 95% CI -3.2 to
++10.5) was not proven.
+
+The AnalogCoder prompts end with a short harness note. Its wording is `neutral` by default;
+the paper config sets `"harness_note": "branded"` to reproduce the wording that run was
+registered with, and `--harness-note branded` is refused without a pinned pre-registration
+([adapter README](src/pdrl_bench/analogcoder/README.md)).
 
 ## Other commands ($0)
 
