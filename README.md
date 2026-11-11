@@ -1,9 +1,219 @@
 # PD-RL
 
-**Internal: not yet licensed for external use.**
+**Internal: not yet licensed for external use.** This repository has no licence yet; one will
+be chosen when it is open-sourced. Do not share outside AIDAChip.
 
-PD-RL (propose / dispose harness improvement): improve an agent's harness text from its own
-failures, and keep a change only when a pre-registered, paired A/B shows a gain.
+PD-RL (propose / dispose harness improvement) asks one question per benchmark: can an agent's
+*harness* (the text it is given: system prompt, skills, tool notes) be improved from its own
+failures, and does the improvement survive a pre-registered, paired statistical test? The loop
+reads the agent's failed transcripts, proposes ONE harness change, and keeps it only when a
+paired A/B on fresh runs shows a gain and nothing protected regresses.
 
-The code arrives with the initial-extraction PR (from `AIDAChip-Inc/Technical_Architecture`,
-`aida-evaluation/pdrl/`).
+## Status
+
+- **Extracted from** `AIDAChip-Inc/Technical_Architecture` at commit
+  `9349e8dcd23db9cdd51286ef5b5396f992c66499` (origin/main, 2026-11-11), package
+  `aida-evaluation/pdrl/` plus the benchmark adapters it imports. It includes the merged PD-RL
+  PRs #8005 (`--screen-only`), #8127 (AnalogCoder paper run) and #8196 (paper-run infra fixes).
+  The measurement-fixes branch `abdu/pdrl-measure-fixes` was not merged at extraction time and
+  is **still to sync**.
+- **Fresh history.** No monorepo history was carried over.
+- **Bare Claude only.** Paper runs use the bare Claude Code CLI (`claude -p` in a sandbox, text
+  harness). The product-agent runner (the Aida+ arm: product child process, agent-package
+  harness, package fixer, its host lock and MCP policy) stays in the monorepo and is not here.
+  A non-bare agent can be added through the agent-plugin interface (`src/pdrl_loop/plugins.py`);
+  none ships.
+- **The monorepo keeps its copy** for now (PRs are in flight there). Until it switches over,
+  port PD-RL changes in both places.
+- **No licence yet** (see above). Each vendored benchmark adapter keeps its upstream licence
+  notice (`src/pdrl_bench/PROVENANCE.md`); no benchmark data is committed.
+
+## How the loop works
+
+One iteration per dataset:
+
+```
+split -> h0 -> jury -> fix -> dispose (A/B) -> final -> results
+```
+
+- **split.** Search / val (check) / test task sets, drawn only from tasks whose reference
+  solution passes the dataset's own grader (a $0 *oracle* check). Protected tasks are picked
+  here too. Modes: `default`, `screen` (H0 screens every eligible task and headroom tasks go to
+  val and search), `smoke`, `prior`, `full_benchmark` (in-sample, as MILO scores its benchmark;
+  only under a pinned pre-registration that declares it).
+- **h0.** The agent runs the starting harness H0 on the search tasks. For the bare agent, H0 is
+  the neutral system prompt, byte-identical to the bare baseline.
+- **jury (propose, part 1).** Three judges (Claude, GPT, Kimi) read the H0 transcripts with all
+  grader output stripped (test runs cut, verdict lines and any tool line that echoes a grader /
+  testbench string redacted). A finding class needs 2 of the 3 seats to agree.
+- **fix (propose, part 2).** A fixer model writes ONE harness change for the agreed class, a
+  declarative unit test and an `expected_behaviour` pattern (the followed-change measure). A
+  leak check rejects any change that names a task or quotes a reference solution, testbench
+  string, design name or graded spec value.
+- **dispose.** A paired A/B on the check split: candidate vs fresh incumbent runs, k runs per
+  arm. Accepted only when the hierarchical-bootstrap lower bound of the gain is above 0 AND the
+  paired sign-flip permutation test agrees (one-sided p < alpha) AND every protected task holds
+  within the non-inferiority margin. Full profiles repeat search -> jury -> fix -> dispose for
+  several rounds against the current incumbent.
+- **final.** Paired H0 vs H-PD (the last accepted harness, or H0) on the test split.
+- **results.** Pass rates, paired delta with 95% bootstrap CI, permutation p, costs and tokens
+  per arm. "Proven gain / loss" only when the CI and the permutation test (p < 0.025 one-sided)
+  agree; otherwise "not proven".
+
+**Infra errors are not task failures.** A grader error, a missing workspace copy or a CLI /
+cage failure before any model call is retried (`--infra-retries`, default 2); a slot that
+still fails is dropped from BOTH arms of every paired comparison and reported.
+
+The protocol in detail: [`docs/protocol.md`](docs/protocol.md).
+
+## Safeguards
+
+- **Cost guard, fail closed.** Every paid call (agent runs, judges, fixer) reserves its worst
+  case against one hard USD cap (`--cap-usd`) before it starts. A model without a price in
+  `prices.json` is refused. Each agent run reserves its ceiling plus one call bound (a full
+  context plus the enforced output cap, `cost.call_bound_usd`). The final stage's budget is kept
+  back from the start, so the search can never eat it; an overspent reservation stops every
+  later reservation. A dry run (`--dry-run`) prints the plan and the cap each round count needs.
+- **Leak guards.** Grader output never reaches a judge or the fixer; proposed changes are
+  checked against task ids, reference solutions, testbench strings and graded values.
+- **Sandbox.** Each agent run is caged: bubblewrap on Linux (`src/pdrl_loop/sandbox/`) with a
+  key-injecting egress proxy (the agent only sees a placeholder key), Seatbelt on macOS
+  (`src/pdrl_bench/ext_common/isolation.py`). A $0 fail-closed probe runs before any paid turn.
+- **Pre-registration.** A paper config pins its protocol document by sha256
+  (`prereg_sha256`); a document with another hash refuses the run, and `fleet/launch_run.sh`
+  runs `prereg-check` before shipping anything.
+- **Provenance.** Every run dir records the repo sha and an archived diff when `src/` is dirty,
+  the loop code hash (in the run id), the grader code hash, licences and exclusions.
+
+## Layout
+
+| Path | What |
+|------|------|
+| `src/pdrl_loop/` | the loop (`python -m pdrl_loop ...`), stdlib only so it ships to a VM as-is |
+| `src/pdrl_loop/adapters/` | datasets: `ext.py` (VerilogEval, RTLLM, CVDP, SGAnalog, AnalogCoder via `pdrl_bench`), `tb.py` (Terminal-Bench 2.1 via harbor), `exclusions.json`, the CVDP proxy-oracle record |
+| `src/pdrl_loop/sandbox/` | Linux cage, egress proxy, analog tool exposure |
+| `src/pdrl_loop/configs/` | run profiles: `smoke_v2`, `full_analogcoder`, `paper_analogcoder_claude` (pre-registered) |
+| `src/pdrl_loop/plugins.py` | the optional agent-plugin interface (non-bare agents) |
+| `src/pdrl_loop/tests/` | `selftest*.py`, the $0 offline self-checks (`python -m pdrl_loop selftest`) |
+| `src/pdrl_bench/` | vendored benchmark adapters + bare driver + macOS cage ([provenance and licences](src/pdrl_bench/PROVENANCE.md)) |
+| `prereg/` | pre-registration documents, pinned by sha256 in the configs that run them |
+| `fleet/` | local-side GCE fleet scripts; `fleet/remote/` runs on the VMs |
+| `scripts/run_env.sh` | local launcher (EDA env + driver python) |
+| `docs/` | protocol and results summaries |
+| `tests/` | pytest suite ($0, offline) |
+
+Data, state and secrets never enter the repo (`.gitignore` blocks them in case one is pointed
+inside the tree):
+
+| Env var | Default | Holds |
+|---------|---------|-------|
+| `PDRL_STORE` | `$HOME/pdrl-runs` | run dirs, `index.jsonl`, fleet records, `_results/` |
+| `PDRL_STATE` | `$PDRL_STORE/_fleet_state` | fleet ssh key, known_hosts, VM records (mode 700) |
+| `EXT_BENCH_ROOT` | `$PDRL_STORE/_ext_bench_root` (`scripts/run_env.sh`) | pinned benchmark clones, PDK, grader venvs |
+| `PDRL_EXT_SRC` | `$PDRL_STORE/_ext_bench_root` | the clones pushed to an EDA VM |
+| `PDRL_KEYS_CMD` | unset | a command that prints `export NAME=value` key lines (your secret manager); or pass `--keys-from-env` |
+| `PDRL_PROJECT`, `PDRL_ACCOUNT` | unset (required for gcloud) | GCP project and fleet service account, in `fleet/fleet.env` ([example](fleet/fleet.env.example)) |
+| `PDRL_REGION`, `PDRL_ZONE` | `us-west1`, `us-west1-b` | where VMs are created |
+| `PDRL_EXTRA_HOME_DENIES` | unset | extra secret files the macOS cage must deny (`:`-separated) |
+
+## Run the tests ($0, offline)
+
+```bash
+uv sync --group dev
+uv run pytest -q                  # tests/ + the vendored adapters' tests (these skip without clones)
+uv run python -m pdrl_loop selftest
+uv run ruff check .
+```
+
+## $0 dry run (fake model, real graders)
+
+Needs an `EXT_BENCH_ROOT` with the pinned clone and grader venv of the dataset (built on the VM
+by `fleet/remote/provision_eda.sh`):
+
+```bash
+EXT_BENCH_ROOT=/path/to/ext_bench_root bash scripts/run_env.sh \
+  run --adapter ext:verilogeval --config smoke_v2 --cap-usd 0 --fake-model \
+      --runs-root "$HOME/pdrl-runs/_dryrun"
+```
+
+`--fake-model` runs every stage at $0 with deterministic stand-ins for the agent, judges and
+fixer; grading still uses the real grader.
+
+## A smoke on GCE
+
+Configure `fleet/fleet.env` (project, service account) and `PDRL_KEYS_CMD` first. Every gcloud
+call goes through `G` in `fleet/common.sh` (service account only, project pinned, logged to
+`$PDRL_STORE/_fleet/gcloud_commands.log`); VMs carry the labels `project=pdrl-eval,purpose=...`,
+have no service account and no scopes, `--max-run-duration` with DELETE (4 h default) and an
+in-guest dead-man shutdown.
+
+```bash
+F=fleet
+bash $F/net_fw.sh                                  # dedicated VPC; tcp:22 only from your /32
+bash $F/create_vm.sh pdrl-eda eda n2-standard-16 us-west1-b 100
+bash $F/provision_vm.sh pdrl-eda                   # EDA toolchain, ngspice, sky130A, grader venvs, cage, $0 selftest
+bash $F/push_keys.sh pdrl-eda                      # keys -> ~/.pdrl/model_keys.env on the VM (mode 600)
+bash $F/api_preflight.sh pdrl-eda                  # one tiny metered call per model, through the cost guard
+bash $F/verify_eda.sh                              # $0: versions, cage probes, oracle on every candidate task
+RID=$(bash $F/launch_run.sh pdrl-eda ext:verilogeval --config smoke_v2 --cap-usd 3 \
+        --model claude-opus-5-5 --effort high)
+bash $F/follow_run.sh pdrl-eda "$RID"              # pulls the run dir after every stage
+bash $F/teardown_sync.sh && bash $F/teardown_all.sh && bash $F/teardown_verify.sh
+```
+
+`launch_run.sh` computes the run id locally, ships `src/` and `fleet/remote/` into a fresh,
+never-reused `~/pdrl/code/<loop hash>-...` dir on the VM and starts the run detached from it; the
+VM refuses the run when its loop code hash differs. `bash $F/dryrun_vm.sh eda|tb` runs the same
+path with `--fake-model` into a separate dry-run store.
+
+**Cost cap.** `--config smoke_v2` sets the per-run ceiling per dataset and its `_cap_sizing`
+block the `--cap-usd` to pass (measured smoke spend: VerilogEval 3, RTLLM 4, CVDP 6, SGAnalog 7,
+AnalogCoder 7, Terminal-Bench 36). Run `--dry-run` first: it prints the estimate per round count
+and whether the cap fits. GCE compute is not metered by the loop (smoke fleet: about $6 for
+~9 VM-hours at on-demand list price).
+
+## Pre-registration and the paper run
+
+`prereg/analogcoder_2026-11-10.md` registers the AnalogCoder paper run (full benchmark,
+in-sample; 2 rounds x 1 candidate; k_ab = k_final = 5; acceptance and caps as registered). It
+covers two arms; this repository carries the plain-Claude arm
+(`--config paper_analogcoder_claude`). The document is kept byte-identical because its sha256
+is pinned in the config:
+
+```bash
+python -m pdrl_loop prereg-check --config paper_analogcoder_claude --repo .
+python -m pdrl_loop run --adapter ext:analogcoder --config paper_analogcoder_claude \
+  --cap-usd 120 --dry-run --oracle-run <oracle_analogcoder.json>
+```
+
+Result of the 2026-11-11 run (aggregate numbers only):
+[`docs/results/analogcoder_2026-11-11.md`](docs/results/analogcoder_2026-11-11.md). In short:
+no harness change passed the acceptance test for either agent; final deltas were not proven.
+
+## Other commands ($0)
+
+```bash
+python -m pdrl_loop rebuild-results --run "$PDRL_STORE/<run_id>"     # regenerate results from the run's own logs
+python -m pdrl_loop annotate --run "$PDRL_STORE/<run_id>" --note "..."  # append provenance only
+python -m pdrl_loop summarize --runs "$PDRL_STORE" --out "$PDRL_STORE/_results/comparison.md"
+python -m pdrl_loop prior-h0 --runs "$PDRL_STORE" --adapter ext:<ds> --csv fail
+```
+
+## Datasets, licences, exclusions
+
+| Adapter | Licence | Always excluded | Notes |
+|---------|---------|-----------------|-------|
+| `ext:verilogeval` | MIT | none | iverilog 12 |
+| `ext:rtllm` | MIT | none | |
+| `ext:cvdp` | harness Apache-2.0; dataset Apache-2.0 + CC-BY-4.0 | known upstream defect `sync_serial_communication_0001` | proxy-oracle slice, `adapters/cvdp_proxy_oracle.json` |
+| `ext:sganalog` | Apache-2.0 | sz008, sz009 (not scorable on ngspice-46) | sky130A; grading serialised per host |
+| `ext:analogcoder` | MIT | p23, p24 (upstream gold fails, `adapters/exclusions.json`) | p18-p20 fail the oracle; grading serialised |
+| `tb` (Terminal-Bench 2.1) | Apache-2.0; harbor Apache-2.0 | none | pinned by digest in `tb_pin.json` |
+
+Licences are re-checked at preflight from each pinned clone and recorded in every manifest. No
+research-only licences. MILO, B12 and GEPA numbers appear only as cited context rows
+(`citations.json`).
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).

@@ -1,0 +1,34 @@
+#!/bin/bash
+# (Mac) $0 verification of pdrl-eda: versions, the cage isolation probe per EDA adapter, the analog
+# cage tool probe (sganalog, analogcoder), the reference oracle on every candidate task per
+# dataset (remote/oracle_all.py) and the AnalogCoder gold diagnosis. No model call.
+# Records: $PDRL_FLEET_STORE/verify/pdrl-eda-<utc>/ (VM copies under /srv/pdrl-runs/_oracle_all etc.).
+#   bash verify_eda.sh [NAME]     (default pdrl-eda; run after provision_vm.sh)
+set -uo pipefail
+source "$(dirname "$0")/common.sh"
+set +e
+N="${1:-pdrl-eda}"; T=$(date -u +%Y%m%dT%H%M%SZ); OUTD="$PDRL_FLEET_STORE/verify/$N-$T"; mkdir -p "$OUTD"
+F="$PDRL_FLEET"
+ship_code "$N" || { echo "verify_eda: ship_code failed (rc=$?); not verifying stale code on $N" >&2; exit 3; }   # the loop + adapters (src/) and remote scripts (incl. oracle_all.py) from this checkout
+vssh "$N" 'bash ~/pdrl/fleet/remote/versions.sh' > "$OUTD/versions.json"; echo "versions rc=$?"
+for a in verilogeval rtllm cvdp sganalog analogcoder; do
+  bash "$F/cage_check.sh" "$N" "ext:$a" > "$OUTD/cage_check_$a.log" 2>&1; echo "cage_check $a rc=$?"
+done
+for a in sganalog analogcoder; do
+  R="$PDRL_REMOTE_RUNS/_cage_tools/$a-$T"
+  vssh "$N" "bash ~/pdrl/fleet/remote/cage_tools_probe.sh ext:$a $R" > "$OUTD/cage_tools_$a.log" 2>&1; echo "cage_tools $a rc=$?"
+  mkdir -p "$OUTD/cage_tools_$a"; rsync -a -e "$RSYNC_E" --exclude ws --exclude task "$(remote "$N"):$R/" "$OUTD/cage_tools_$a/"
+done
+# sganalog / analogcoder grade one at a time whatever --workers says (GRADE_CONCURRENCY)
+R="$PDRL_REMOTE_RUNS/_oracle_all/$T"
+for a in verilogeval rtllm cvdp sganalog analogcoder; do
+  vssh "$N" "source ~/pdrl/box_env.sh && cd ~/pdrl/loop && \$PDRL_PY ~/pdrl/fleet/remote/oracle_all.py ext:$a $R --workers 12" > "$OUTD/oracle_$a.log" 2>&1
+  echo "oracle $a rc=$? $(tail -1 "$OUTD/oracle_$a.log" | cut -c1-400)"
+done
+mkdir -p "$OUTD/oracle"; rsync -a -e "$RSYNC_E" --exclude 'work_*' "$(remote "$N"):$R/" "$OUTD/oracle/"
+ORACLE_DIR="$R"   # R is reused below; keep the oracle dir for the closing hint
+R="$PDRL_REMOTE_RUNS/_ac_diag/$T"
+vssh "$N" "bash ~/pdrl/fleet/remote/cage_analogcoder_diag.sh $R p19 p23 p24 p6" > "$OUTD/ac_diag.log" 2>&1; echo "ac_diag rc=$?"
+mkdir -p "$OUTD/ac_diag"; rsync -a -e "$RSYNC_E" "$(remote "$N"):$R/" "$OUTD/ac_diag/"
+echo "OUTD=$OUTD"
+echo "oracle files for dryrun_vm.sh / --oracle-run: PDRL_ORACLE_DIR=$ORACLE_DIR"

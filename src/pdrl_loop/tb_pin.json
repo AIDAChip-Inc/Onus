@@ -1,0 +1,10 @@
+{
+  "_note": "Terminal-Bench 2.1 pin. 'ref' is the dataset digest harbor 0.25.0 resolved for terminal-bench/terminal-bench-2-1@latest and wrote into every job config.json (datasets[0].ref) of the 2026-11-06 GCP smoke (run terminal-bench-4-e94ee09 and its oracle pass: 18 job configs, one digest; 89 tasks). Every TB run passes 'spec' to harbor -d; the results stage and tb_oracle.sh check each job's recorded ref against 'ref'.",
+  "dataset": "terminal-bench/terminal-bench-2-1",
+  "ref": "sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a",
+  "spec": "terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a",
+  "n_tasks": 89,
+  "harbor_version": "0.25.0",
+  "license": "Apache-2.0 (terminal-bench); harbor Apache-2.0",
+  "recorded_utc": "2026-11-06T20:09:24Z"
+}

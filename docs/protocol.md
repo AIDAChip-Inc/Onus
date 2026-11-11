@@ -1,0 +1,124 @@
+# PD-RL protocol
+
+This is the protocol the loop implements. A paper run fixes its parameters in a
+pre-registration document (`prereg/`) pinned by sha256 in its config; the document wins where
+it is more specific.
+
+## Arms and harness
+
+- **Agent.** The bare Claude Code CLI (`claude -p`), one caged process per run, with exactly six
+  generic tools (Bash, Read, Write, Edit, Glob, Grep), no web tools, no MCP servers, no user
+  settings or memory (`pdrl_bench/ext_common/bare_driver.py`). Other agents need an agent plugin
+  (`pdrl_loop/plugins.py`).
+- **Harness.** A directory of text: `system_prompt.md`, `skills/<name>.md`, `tools.json`
+  (`{"guidance": {tool: note}}`). It renders to one system prompt; with no skills and no notes
+  it is `system_prompt.md` byte for byte, so H0 equals the bare baseline. A candidate is ONE
+  file edit of at most 6000 added characters (`harness.py`).
+- **H0** is the dataset's neutral base prompt. **H-PD** is the last accepted candidate, or H0.
+
+## Stages
+
+1. **split.** Only oracle-valid tasks (the reference solution passes the dataset's own grader,
+   checked at $0) enter any split. Search, check (val) and test are drawn with a recorded seed,
+   optionally stratified by the benchmark's category. Protected tasks are drawn distinct from
+   the check split. Split modes:
+   - `default`: seeded draw of fixed sizes.
+   - `screen`: test first; every other eligible task is screened by H0 (`screen_k` runs);
+     tasks with headroom (H0 pass rate < 1) go to val, then search; saturated tasks only to
+     the protected split.
+   - `prior`: groups from a recorded prior H0 record (`--prior-h0`, frozen into the config).
+   - `full_benchmark`: search = check = the headroom tasks from the prior record; protected =
+     always-pass tasks; the final scores every oracle-valid task (in-sample). Allowed only under
+     a pinned pre-registration that declares `Split mode: full_benchmark (in-sample)`.
+   - `smoke`: one task reused across stages; results are stamped as no claim.
+2. **h0.** H0 on the search tasks (`k_search` runs each).
+3. **jury.** Three judges (Claude, GPT, Kimi; one seat each) read the stripped transcripts and
+   name finding classes. A class needs 2 of the 3 seats. Fewer than 2 seats answering: the
+   silent seats are retried once, then the round is `jury_quorum_failed`. No failed search run:
+   no judge is called and the search stops.
+4. **fix.** For an agreed class, the fixer proposes one harness change, a declarative unit test
+   (`must_contain` / `must_not_contain` over the rendered prompt) and, where required, an
+   `expected_behaviour` spec (regexes over the agent's own tool calls and text). Rejected
+   attempts (leak, shape, size, no-op, slow regex) are retried up to the attempt limit.
+5. **dispose.** Paired A/B on the check split plus the protected tasks: candidate (B) vs fresh
+   runs of the current incumbent (A), interleaved, `k_ab` per arm. The acceptance criteria are
+   hashed into the A/B report before its first run. Full profiles run up to `rounds` rounds of
+   search -> jury -> fix -> dispose, `max_candidates` per round, each against the current
+   incumbent; an accepted candidate becomes the incumbent at once.
+6. **final.** Paired H0 vs H-PD on the test split (all tasks in `full_benchmark` mode),
+   `k_final` per arm, fresh runs, both arms at one fixed per-run ceiling reserved before the
+   search starts.
+7. **results.** `results.json`, `results.md`, `final_results.json`.
+
+## Statistics
+
+- **Statistic.** Mean over tasks of the per-task pass-rate difference (B - A, or H-PD - H0).
+- **CI.** Hierarchical bootstrap: resample tasks, then runs within task and arm (seeded,
+  `n_boot` resamples, default 2000).
+- **Permutation test.** Paired sign-flip over (task, rep) pairs; exact up to 14 differing
+  pairs, else seeded Monte Carlo.
+- **Acceptance (A/B).** Accept iff the one-sided lower bound (alpha, default 0.05) of the gain
+  over the check tasks is > 0, the permutation p_gain < alpha, and every protected task holds:
+  B - A >= -`tolerance` (a non-inferiority margin, not a test). Comparisons use a 1e-9 margin,
+  so an exact-zero gain is never accepted through rounding. No multiplicity correction.
+- **Power check.** Before any run, `plan.acceptance_power` checks that a realistic fix could be
+  accepted on the registered check split; an unpowered protocol halts at the split unless the
+  config allows it.
+- **Reading.** "Proven gain" only when the final CI lies above 0 AND one-sided p_gain < 0.025;
+  "proven loss" symmetrically; otherwise "not proven". `reading_basis` records which test held.
+- **Floors** (full profiles): final tasks >= 10, k_final >= 3, k_ab >= 5, tolerance <= 0.2, at
+  least one protected task.
+
+## Followed-change measure
+
+Each candidate's `expected_behaviour` spec is matched against every run's raw transcript:
+`followed_change` for A/B arm B and the final H-PD arm, and for arm A as a negative control
+(`control_rate`). Matching runs in a child process with a time limit (null on timeout). After a
+rejected A/B whose candidate was in context but followed in fewer than half of its B runs, the
+next fixer of the same class is told so. For a text harness every file is in the prompt, so the
+in-context rate is 1.0 by construction; Terminal-Bench runs check it against the captured
+session prompt.
+
+## Leak guards
+
+- Judges and the fixer see stripped transcripts and pass / fail only: test runs cut, verdict
+  lines removed, any tool-output line that echoes a grader or testbench string redacted. A line
+  the agent's own tools printed in any run of the batch is environment output, not grader
+  output.
+- A proposed change, unit test or behaviour spec that names a task, module, testbench string or
+  graded value, or quotes a reference solution, is rejected.
+
+## Infra errors
+
+A run is infra when the grader errored, the driver left no workspace copy, the CLI or cage
+failed before any model call, or the runner flagged it. It is retried (`--infra-retries`, default
+2) as a fresh run under the cost guard; a slot still failing is dropped from both arms of every
+paired comparison and listed (`n_excluded_infra`). A runner exception before any model call
+that persists halts the run. Timeouts, budget ceilings after model calls and wrong answers are
+failures.
+
+## Cost guard
+
+One hard cap per run (`--cap-usd`), enforced before each call:
+
+- every agent run reserves its ceiling (`run_ceiling_usd`) plus one call bound (full context +
+  the enforced output cap at the model's price); judges and the fixer reserve their bound;
+- the final stage's reserve (`final_reserve_run_usd` x runs + one call bound) is kept back from
+  the start; a search reservation that would eat into it is refused and the search stops
+  cleanly (`budget_stop`), then the final and results run;
+- a call that settles above its reservation sets `overspend_stop`: every later reservation is
+  refused until the bound is fixed and the run is resumed with `--clear-overspend` (recorded);
+- a model with no price is refused.
+
+Resume a halted run with the same `--run-id` (finished stages and runs are reused; the ledger is
+replayed), or start a new run id from it with `--seed-from` (its spend counts against the new cap).
+
+## Logging contract
+
+Run id: `<dataset>-<attempt>-<loop code hash>` (7 hex of a sha256 over the loop package). The run
+dir holds `manifest.json` (identity, config, models, harness hash, split, VM, repo sha and dirty
+state, grader hash, licence, exclusions, pre-registration, status, spend), `events.jsonl`,
+`calls.jsonl` (one row per model call; sum the `is_total=false` rows), `ledger.jsonl`,
+`runs.jsonl` (one row per agent run), per-stage JSON, `results.*`, `stage_markers.log`, and
+`transcripts/` (raw, audit only; never committed). `repo_state/` archives the diff when `src/` was
+dirty.
