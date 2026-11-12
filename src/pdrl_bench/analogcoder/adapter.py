@@ -26,7 +26,7 @@ from pathlib import Path
 from pdrl_bench.analogcoder.upstream_metrics import attempt_metrics
 from pdrl_bench.contracts import Task
 from pdrl_bench.ext_common.adapter import ExtBenchmarkAdapter, Grade, OracleUnavailable
-from pdrl_bench.ext_common.env import bench_python, src_root
+from pdrl_bench.ext_common.env import bench_python, environ_snapshot, src_root
 
 UPSTREAM_URL = "https://github.com/laiyao1/AnalogCoder"
 PINNED_COMMIT = "591a865427bc1e271c8b1f3c88d8be13c350df4f"
@@ -72,11 +72,14 @@ SKILL_NOTE = (
 )
 
 
-def _run_group(cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
+def _run_group(cmd: list[str], timeout: float,
+               env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """Run ``cmd`` in its own process group; on timeout kill the WHOLE group (the shim
-    and every ``python`` design run it spawned), then re-raise ``TimeoutExpired``."""
+    and every ``python`` design run it spawned), then re-raise ``TimeoutExpired``.
+    ``env_extra``: added to the caller's env (None: the caller's env as is)."""
+    env = {**environ_snapshot(), **env_extra} if env_extra else None
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            start_new_session=True)
+                            start_new_session=True, env=env)
     try:
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -115,7 +118,8 @@ class AnalogCoderAdapter(ExtBenchmarkAdapter):
 
     def _shim(self, *args: str, timeout: int | None = None) -> dict | list:
         cmd = [str(bench_python()), str(_SHIM), *args]
-        res = _run_group(cmd, timeout or self.grade_timeout_s)
+        # grader_env: set by the loop when several workspaces grade at once (one OpenMP thread)
+        res = _run_group(cmd, timeout or self.grade_timeout_s, getattr(self, "grader_env", None))
         lines = [ln for ln in res.stdout.strip().splitlines() if ln.strip()]
         if res.returncode != 0 or not lines:
             raise RuntimeError(f"analogcoder shim failed (rc={res.returncode}): {res.stderr[-1500:]}")

@@ -17,7 +17,9 @@ On Linux the merged bubblewrap backend (``pdrl_loop.sandbox.linux_cage``) replac
 macOS Seatbelt cage; the repo's fail-closed probe still runs unchanged through it.
 
 Dataset hygiene: SGAnalog sz008/sz009 are always excluded (not scorable on ngspice-46);
-AnalogCoder grading is serialised (one grade at a time per host, file lock).
+AnalogCoder and SGAnalog grading is limited host-wide (``grade_slots`` lock files; 1 by
+default, the serial behaviour of every recorded run; with more slots the grader subprocess runs
+with one OpenMP / BLAS thread, ``GRADER_THREAD_ENV``).
 
 Env the real ext path needs (as in the EDA preflight): EXT_BENCH_ROOT (outside any
 orchestrator scratch dir, or the cage probe refuses), EXT_BENCH_PYTHON, PDK_ROOT.
@@ -34,6 +36,7 @@ import os
 import random
 import shutil
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -143,6 +146,24 @@ def target_of(ref: str) -> str:
 #: 300 s ngspice timeout (pdrl-eda oracle, 2026-11-06: 6 reference decks at 12 workers), so its
 #: grading is serialised host-wide too.
 GRADE_CONCURRENCY = {"analogcoder": 1, "sganalog": 1}
+#: Grader-subprocess env when such a benchmark grades more than one workspace at a time
+#: (``grade_slots`` > 1): one OpenMP / BLAS thread per grader process, so N concurrent ngspice
+#: decks use N cores instead of N x all cores (the oversubscription behind the 300 s ngspice
+#: timeouts). AnalogCoder verdicts were identical with OMP_NUM_THREADS=1 (exclusions.json
+#: _note); before a paid parallel run, the $0 oracle re-check on the VM (fleet/verify_eda.sh,
+#: grade-parallel pass) must show identical verdicts for both analog benchmarks.
+GRADER_THREAD_ENV = {
+    "OMP_NUM_THREADS": "1",
+    "OMP_THREAD_LIMIT": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+}
+#: Env override of the default grade slot count (oracle_all.py, a run without ``grade_slots``).
+GRADE_SLOTS_ENV = "PDRL_GRADE_SLOTS"
+#: How often a grade waiting for a free slot re-tries the slot lock files.
+GRADE_SLOT_POLL_S = 0.2
 OPENROUTER_MODEL = {
     "claude-opus-5-5": "anthropic/claude-opus-5.5",
     "claude-opus-4-8": "anthropic/claude-opus-4.8",
@@ -191,6 +212,12 @@ class ExtDataset:
             r for r in self._tasks if target_of(r) in self.known_defects
         )
         self.grade_concurrency = GRADE_CONCURRENCY.get(benchmark)
+        #: host-wide grade slots of a limited benchmark (``set_grade_slots``): 1 = the single
+        #: lock of every recorded run; ``PDRL_GRADE_SLOTS`` sets another default
+        self.grade_slots = 1
+        env_slots = os.environ.get(GRADE_SLOTS_ENV)
+        if env_slots:
+            self.set_grade_slots(int(env_slots))
 
     # ---- task material ---------------------------------------------------
     def all_ids(self) -> list[str]:
@@ -219,38 +246,90 @@ class ExtDataset:
         ``grader.grader_hash``): ``pdrl_bench/<name>/`` and the shared ``ext_common/``."""
         return [BENCH_ROOT / self.benchmark, BENCH_ROOT / "ext_common"]
 
+    def set_grade_slots(self, n: int) -> None:
+        """Host-wide grade slots for a benchmark whose grading is limited (GRADE_CONCURRENCY):
+        at most ``n`` workspaces graded at once on this host, across processes (one lock file
+        per slot). 1 is the single lock every recorded run used, with the caller's env; above
+        1 the grader subprocess gets GRADER_THREAD_ENV (one OpenMP / BLAS thread)."""
+        n = int(n)
+        if n < 1:
+            raise ValueError(f"grade slots must be >= 1, got {n}")
+        self.grade_slots = n
+        if hasattr(self, "ad"):
+            self.ad.grader_env = dict(GRADER_THREAD_ENV) if n > 1 else {}
+
+    def _lock_dir(self) -> Path:
+        d = Path(os.environ.get("PDRL_LOCK_DIR") or f"/tmp/pdrl-locks-{os.getuid()}")
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
     @contextlib.contextmanager
     def _grade_slot(self):
-        """Serialise grading host-wide when the benchmark needs concurrency 1."""
+        """Limit grading host-wide when the benchmark needs it (GRADE_CONCURRENCY): one slot
+        (``grade_slots`` 1) is the single blocking flock of every recorded run; N slots are N
+        lock files (slot 0 is that same file), a grade takes the first free one and polls
+        until one is free. Yields ``(slot, waited_s)``, None when unlimited. flock is per
+        open file description, so threads of one process exclude each other too."""
         if self.grade_concurrency != 1:
             yield None
             return
-        lock_dir = Path(
-            os.environ.get("PDRL_LOCK_DIR") or f"/tmp/pdrl-locks-{os.getuid()}"
-        )
-        lock_dir.mkdir(parents=True, exist_ok=True)
-        with open(lock_dir / f"grade-{self.benchmark}.lock", "a") as f:
-            t0 = time.monotonic()
-            fcntl.flock(f, fcntl.LOCK_EX)
-            try:
-                yield round(time.monotonic() - t0, 3)
-            finally:
-                fcntl.flock(f, fcntl.LOCK_UN)
+        lock_dir = self._lock_dir()
+        n = max(1, int(self.grade_slots))
+        if n == 1:
+            with open(lock_dir / f"grade-{self.benchmark}.lock", "a") as f:
+                t0 = time.monotonic()
+                fcntl.flock(f, fcntl.LOCK_EX)
+                try:
+                    yield 0, round(time.monotonic() - t0, 3)
+                finally:
+                    fcntl.flock(f, fcntl.LOCK_UN)
+            return
+        paths = [lock_dir / f"grade-{self.benchmark}.lock"] + [
+            lock_dir / f"grade-{self.benchmark}.slot{i}.lock" for i in range(1, n)
+        ]
+        t0 = time.monotonic()
+        start = random.randrange(n)  # spread first tries over the slots
+        while True:
+            for j in range(n):
+                i = (start + j) % n
+                f = open(paths[i], "a")
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    f.close()
+                    continue
+                try:
+                    yield i, round(time.monotonic() - t0, 3)
+                finally:
+                    try:
+                        fcntl.flock(f, fcntl.LOCK_UN)
+                    finally:
+                        f.close()
+                return
+            time.sleep(GRADE_SLOT_POLL_S)
 
     def grade(self, ref: str, workspace: Path, answer: str):
         from pdrl_bench.ext_common.adapter import Grade
 
-        with self._grade_slot() as waited:
+        with self._grade_slot() as slot:
             try:
                 g = self.ad.grade(self._tasks[ref], Path(workspace), answer)
             except Exception as exc:  # noqa: BLE001 - grader infra error, recorded
                 g = Grade(passed=False, error=f"grader: {type(exc).__name__}: {exc}")
-        if waited is not None:
-            g.detail = (
-                {
-                    **(g.detail or {}),
-                    "_pdrl_grade_lock": {"concurrency": 1, "waited_s": waited},
+        if slot is not None:
+            i, waited = slot
+            lock = (
+                {"concurrency": 1, "waited_s": waited}
+                if self.grade_slots <= 1  # the record every serial run wrote
+                else {
+                    "concurrency": int(self.grade_slots),
+                    "slot": i,
+                    "waited_s": waited,
+                    "grader_one_thread": True,  # GRADER_THREAD_ENV
                 }
+            )
+            g.detail = (
+                {**(g.detail or {}), "_pdrl_grade_lock": lock}
                 if isinstance(g.detail, dict) or g.detail is None
                 else g.detail
             )
@@ -476,8 +555,61 @@ def _record(stage, arm, harness, ref, rep, **kw) -> dict:
     return r
 
 
+class _SharedEnv:
+    """Process-env overrides for runs that may overlap (Loop ``parallel``): the cage and the CLI
+    read them from ``os.environ`` (linux_cage.prepare, bare_driver.bare_env). Runs whose
+    overrides are EQUAL (every run of one stage: same route, budget, output cap and price)
+    share one application; a run with different overrides waits until the others are done.
+    The last run out restores the saved values, so no run ever sees another's values and no
+    stale value outlives the runs."""
+
+    def __init__(self) -> None:
+        self._cv = threading.Condition()
+        self._active: dict | None = None
+        self._saved: dict = {}
+        self._n = 0
+
+    @contextlib.contextmanager
+    def apply(self, over: dict):
+        over = dict(over)
+        with self._cv:
+            while self._n and self._active != over:
+                self._cv.wait()
+            if self._n == 0:
+                self._saved = {k: os.environ.get(k) for k in over}
+                _set_env(over)
+                self._active = over
+            self._n += 1
+        try:
+            yield
+        finally:
+            with self._cv:
+                self._n -= 1
+                if self._n == 0:
+                    _set_env(self._saved)
+                    self._active, self._saved = None, {}
+                    self._cv.notify_all()
+
+
+def _set_env(values: dict) -> None:
+    from pdrl_bench.ext_common.env import ENV_LOCK
+
+    with ENV_LOCK:  # a grader on another thread may be copying os.environ right now
+        for k, v in values.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+#: one per process: os.environ is process-wide
+SHARED_ENV = _SharedEnv()
+
+
 class FakeExtRunner:
     driver = "fake"
+    #: runs may overlap (Loop ``parallel``): no shared mutable state, per-slot workspaces
+    parallel_safe = True
 
     def __init__(self, ds: ExtDataset, out: Path, *, seed: int) -> None:
         self.ds, self.out, self.seed = ds, Path(out), seed
@@ -657,6 +789,11 @@ class BareExtRunner:
 
     driver = "ext-bench-bare-claude-p"
 
+    #: runs may overlap (Loop ``parallel``): every reservation goes through the thread-safe
+    #: CostGuard, the stage-0 probe runs once under a lock, the env overrides go through
+    #: SHARED_ENV, and each run has its own task dir, workspace, cage and egress log
+    parallel_safe = True
+
     def __init__(self, ds: ExtDataset, out: Path, guard: CostGuard, cfg: dict) -> None:
         from pdrl_bench.ext_common.bare_driver import BareWorkspaceDriver
 
@@ -726,12 +863,26 @@ class BareExtRunner:
         #: set by the loop before the final stage: the FIXED per-run ceiling of every final
         #: run, both arms (Loop._final_budget; cost.run_budget)
         self.final_run_budget_usd: float | None = None
+        self._stage0_lock = threading.Lock()
 
     def _stage0_tools(self) -> None:
         """$0 stage-0 (analog benchmarks, Linux): the real bare-driver preflight through a
         throwaway cage, incl. ngspice on a sky130 netlist and a PySpice import + sim INSIDE
         the cage. Runs once, before the first cost reservation; a failure raises
         IsolationError marked no-model-call, so the loop halts cleanly at $0."""
+        with self._stage0_lock:  # parallel tries: one probe; the others wait for its verdict
+            self._stage0_tools_locked()
+
+    def _stage0_tools_locked(self) -> None:
+        if self.stage0 and self.stage0.get("ok") is False:
+            # an earlier probe failed: every later run fails the same way, still $0
+            from pdrl_bench.ext_common import isolation as iso
+
+            err = iso.IsolationError(
+                f"stage-0 analog cage tool probe failed: {self.stage0['error']}"
+            )
+            err.pdrl_no_model_call = True  # type: ignore[attr-defined]
+            raise err
         if not self.stage0 or not self.stage0.get("pending"):
             return
         from pdrl_bench.ext_common import isolation as iso
@@ -862,28 +1013,23 @@ class BareExtRunner:
             "PDRL_CAGE_BUDGET_USD": f"{budget:.6f}",
             "PDRL_CAGE_PRICE": json.dumps(self.prices.get(model) or {}),
         }
-        saved = {k: os.environ.get(k) for k in env_over}
         t0 = time.monotonic()
         try:
-            for k, v in env_over.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-            wr = asyncio.run(
-                drv.run(
-                    task_ref=ref,
-                    prompt=self.ds.ad.build_prompt(t),
-                    starter_files=self.ds.ad.starter_files(t),
-                    copy_to=task_dir / "final",
-                    isolation=spec,
-                    limits=TurnLimits(
-                        timeout_s=self.cfg["timeout_s"],
-                        max_turns=self.cfg["max_turns"],
-                        spend_ceiling_usd=budget,
-                    ),
+            with SHARED_ENV.apply(env_over):
+                wr = asyncio.run(
+                    drv.run(
+                        task_ref=ref,
+                        prompt=self.ds.ad.build_prompt(t),
+                        starter_files=self.ds.ad.starter_files(t),
+                        copy_to=task_dir / "final",
+                        isolation=spec,
+                        limits=TurnLimits(
+                            timeout_s=self.cfg["timeout_s"],
+                            max_turns=self.cfg["max_turns"],
+                            spend_ceiling_usd=budget,
+                        ),
+                    )
                 )
-            )
         except Exception as exc:  # noqa: BLE001
             started = _cli_started(list(drv.last_stdout))
             # IsolationError / ToolsPythonError are raised BEFORE the CLI starts: $0, no call made.
@@ -895,12 +1041,6 @@ class BareExtRunner:
             )
             exc.pdrl_no_model_call = not started  # type: ignore[attr-defined]
             raise
-        finally:
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
         lines = list(drv.last_stdout)
         started = _cli_started(lines)
         cost = wr.cost_usd

@@ -89,6 +89,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -974,6 +975,12 @@ def restore_modes(modes: dict[str, int]) -> list[str]:
     return fixed
 
 
+#: Serialises the manifest's read-modify-write within one process: concurrent caged turns
+#: (pdrl_loop ``parallel``) record and clear their entries from several threads, and an
+#: unlocked load/save pair would drop another turn's entry (it would then miss crash self-heal).
+_MANIFEST_LOCK = threading.RLock()
+
+
 class IsolationManifest:
     """``EXT_BENCH_ROOT/runs/.isolation_manifest.json``: in-flight caged tasks.
 
@@ -1000,17 +1007,19 @@ class IsolationManifest:
         tmp.replace(p)
 
     def record(self, tag: str, *, pid_file: str | None, markers: list[str], modes: dict[str, int]) -> float:
-        data = self._load()
-        started = time.time()
-        data[tag] = {"pid_file": pid_file, "markers": markers, "modes": modes,
-                     "owner_pid": os.getpid(), "started": started}
-        self._save(data)
-        return started
+        with _MANIFEST_LOCK:
+            data = self._load()
+            started = time.time()
+            data[tag] = {"pid_file": pid_file, "markers": markers, "modes": modes,
+                         "owner_pid": os.getpid(), "started": started}
+            self._save(data)
+            return started
 
     def clear(self, tag: str) -> None:
-        data = self._load()
-        if data.pop(tag, None) is not None:
-            self._save(data)
+        with _MANIFEST_LOCK:
+            data = self._load()
+            if data.pop(tag, None) is not None:
+                self._save(data)
 
     def entries(self) -> dict:
         return self._load()

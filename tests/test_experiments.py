@@ -30,7 +30,7 @@ MATRIX = [
     ("full_claude", [f"ext:{b}" for b in EXT] + ["tb"], 400),
     ("full_analogcoder", ["ext:analogcoder"], 120),
     ("paper_analogcoder_claude", ["ext:analogcoder"], 120),
-    ("paper_sganalog_claude", ["ext:sganalog"], 155),
+    ("paper_sganalog_claude", ["ext:sganalog"], 210),
 ]
 
 
@@ -73,7 +73,7 @@ def test_config_dry_runs_from_repo_paths(config, adapter, cap, tmp_path, monkeyp
 
 
 def test_paper_sganalog_draft_held_out_split(tmp_path, monkeypatch, capsys):
-    rc, io = _dry("paper_sganalog_claude", "ext:sganalog", 155, tmp_path, monkeypatch, capsys)
+    rc, io = _dry("paper_sganalog_claude", "ext:sganalog", 210, tmp_path, monkeypatch, capsys)
     assert rc == 0, io.err
     o = io.out
     assert "split_mode=held_out" in o and "HELD OUT" in o
@@ -131,7 +131,7 @@ def test_held_out_split_never_shrinks():
 
 
 def test_held_out_sizes_must_match(tmp_path, monkeypatch, capsys):
-    rc, io = _dry("paper_sganalog_claude", "ext:sganalog", 155, tmp_path, monkeypatch, capsys,
+    rc, io = _dry("paper_sganalog_claude", "ext:sganalog", 210, tmp_path, monkeypatch, capsys,
                   extra=("--sizes", "11/11/19"))  # fmt: skip
     assert rc == 2 and "must be CHECK/CHECK/20" in io.err
 
@@ -159,7 +159,7 @@ def _sh(*args, env=None):
         (("sganalog", "screen", "--cap", "45"), "add --yes-spend"),
         (("sganalog", "screen", "--cap", "abc", "--yes-spend"), "--cap must be a number"),
         (("sganalog", "screen", "--cap", "0", "--yes-spend"), "must be > 0"),
-        (("sganalog", "paper", "--cap", "155", "--yes-spend"), "pins no pre-registration"),
+        (("sganalog", "paper", "--cap", "210", "--yes-spend"), "pins no pre-registration"),
         (("tb", "smoke", "--cap", "36", "--yes-spend"), "tb needs --task-list"),
         (("sganalog", "screen", "--bogus"), "unknown option"),
         (("sganalog", "plan", "--for", "nosuch"), "--for must be"),

@@ -41,7 +41,13 @@ from pathlib import Path
 
 from pdrl_bench.contracts import Task
 from pdrl_bench.ext_common.adapter import ExtBenchmarkAdapter, Grade, clone_pinned
-from pdrl_bench.ext_common.env import assert_outside_repo, bench_python, ext_bench_root, pdk_root
+from pdrl_bench.ext_common.env import (
+    assert_outside_repo,
+    bench_python,
+    environ_snapshot,
+    ext_bench_root,
+    pdk_root,
+)
 from pdrl_bench.sganalog import rubric
 
 UPSTREAM_URL = "https://github.com/Li-Yueting/SGAnalog"
@@ -135,7 +141,9 @@ class SGAnalogAdapter(ExtBenchmarkAdapter):
         return guids
 
     def _grader(self, command: str, request: dict, timeout: int = 900) -> dict:
-        env = dict(os.environ, PDK_ROOT=str(pdk_root()), ISO_TIMEOUT=os.environ.get("ISO_TIMEOUT", "30"))
+        # grader_env: set by the loop when several workspaces grade at once (one OpenMP thread)
+        env = dict(environ_snapshot(), **(getattr(self, "grader_env", None) or {}),
+                   PDK_ROOT=str(pdk_root()), ISO_TIMEOUT=os.environ.get("ISO_TIMEOUT", "30"))
         p = subprocess.run([str(bench_python()), str(GRADER), command], input=json.dumps(request),
                            capture_output=True, text=True, cwd=self.upstream, env=env, timeout=timeout)
         if p.returncode != 0:

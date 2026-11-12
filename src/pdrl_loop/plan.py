@@ -12,6 +12,10 @@ Arithmetic (split mode screen; R rounds, C candidates per round, k values from t
   final  = 2 arms x n_test x k_final
   LLM    = R x 3 judges + candidates x fixer attempts           (x est_llm_usd)
 "expected" counts one candidate per round, "worst" C per round.
+Parallel tries (``parallel`` P, default 1): up to P runs of a stage are in flight at once and
+each holds its own reservation (its ceiling + one call bound), so the final reserve holds one
+call bound per final run in flight (min(P, final runs)) and the cap a row needs holds the last
+min(P, search runs) search runs' full reservations. P = 1 gives the serial numbers exactly.
 """
 
 from __future__ import annotations
@@ -91,33 +95,55 @@ def estimate(cfg: dict, n_screen: int, lo: float, hi: float) -> dict:
     return out
 
 
-def final_reserve_usd(cfg: dict, call_bound: float, n_test: int | None = None) -> float:
+def parallel_of(cfg: dict) -> int:
+    """Tries in flight at once (config ``parallel``, default 1 = serial)."""
+    v = cfg.get("parallel")
+    n = 1 if v is None else int(v)
+    if n < 1:
+        raise ValueError(f"parallel must be >= 1, got {n}")
+    return n
+
+
+def final_reserve_usd(
+    cfg: dict,
+    call_bound: float,
+    n_test: int | None = None,
+    parallel: int | None = None,
+) -> float:
     """What the search keeps back for the final stage, the ONE computation the dry run prints
     and Loop._final_reserve holds: every final run (2 arms x ``n_test`` (default the config's)
     x k_final) at the FIXED final per-run ceiling (final_reserve_run_usd, at most
-    run_ceiling_usd) + one worst-case call past it (final runs are serial). 0 without
+    run_ceiling_usd) + one worst-case call past it for every final run in flight at once
+    (min(parallel, final runs); serial: one). ``parallel`` defaults to the config's. 0 without
     final_reserve_run_usd."""
     per = cfg.get("final_reserve_run_usd")
     if not per:
         return 0.0
     f = min(float(per), float(cfg["run_ceiling_usd"]))
     n = int(cfg["n_test"] if n_test is None else n_test)
-    return round(2 * n * int(cfg["k_final"]) * f + float(call_bound), 6)
+    n_runs = 2 * n * int(cfg["k_final"])
+    p = parallel_of(cfg) if parallel is None else max(1, int(parallel))
+    m = min(p, n_runs) if n_runs > 0 else 1
+    return round(n_runs * f + m * float(call_bound), 6)
 
 
 def cap_needed_usd(
     row: dict, usd: float, per_run: float, cfg: dict, call_bound: float, reserve: float
 ) -> float:
     """The cap a plan row (``usd`` = its spend at ``per_run`` USD per agent run) needs: the
-    spend before the last run that reserves, + that run's full reservation (its ceiling + one
+    spend before the last runs that reserve, + their full reservations (each its ceiling + one
     worst-case call, cost.call_bound_usd: the CLI checks its budget only after a call
-    returns). With a final-stage reserve the last reserving run is the last search run and the
-    reserve (which already holds one call bound) is kept on top; without one it is the last
-    run of all."""
+    returns). With parallel tries the last min(parallel, runs) runs are in flight together,
+    each holding its own reservation. With a final-stage reserve the last reserving runs are
+    the last search runs and the reserve (which already holds the final's call bounds) is kept
+    on top; without one they are the last runs of all."""
     last = float(cfg["run_ceiling_usd"]) + float(call_bound)
+    p = parallel_of(cfg)
     if reserve > 0:
-        return round(usd - row["final"] * per_run - per_run + last + reserve, 2)
-    return round(usd - per_run + last, 2)
+        m = min(p, max(1, int(row["agent_runs"]) - int(row["final"])))
+        return round(usd - row["final"] * per_run - m * per_run + m * last + reserve, 2)
+    m = min(p, max(1, int(row["agent_runs"])))
+    return round(usd - m * per_run + m * last, 2)
 
 
 def acceptance_power(cfg: dict, val: list[str], by_task: dict) -> dict:
@@ -445,11 +471,22 @@ def dry_run(a, cfg: dict, pool: list[str] | None = None) -> int:
         },
         "llm_call_usd": cfg.get("est_llm_usd"),
         "estimate": est,
+        "parallel": parallel_of(cfg),
         "final_reserve_usd": round(reserve, 2),
+        # reserve + the full reservations of the search runs in flight at once
         "min_cap_usd": round(
             reserve
-            + float(cfg["run_ceiling_usd"])
-            + (overshoot if isinstance(overshoot, float) else 0.0),
+            + min(
+                parallel_of(cfg),
+                max(
+                    1,
+                    est["one_round"]["agent_runs"] - est["one_round"]["final"],
+                ),
+            )
+            * (
+                float(cfg["run_ceiling_usd"])
+                + (overshoot if isinstance(overshoot, float) else 0.0)
+            ),
             2,
         ),
         "smoke": bool(cfg.get("smoke")),
@@ -659,9 +696,16 @@ def _print(p: dict) -> None:
             f"${row['cap_needed_low']:.2f}-${row['cap_needed_high']:.2f}; fits low/high: "
             f"{row['fits_low']}/{row['fits_high']}"
         )
+    par = int(p.get("parallel") or 1)
     lines.append(
         f"final-stage reserve ${p['final_reserve_usd']:.2f}; smallest workable cap "
-        f"${p['min_cap_usd']:.2f} (reserve + one run's ceiling + worst-case call); "
+        f"${p['min_cap_usd']:.2f} ("
+        + (
+            "reserve + one run's ceiling + worst-case call"
+            if par <= 1
+            else f"reserve + the ceiling + worst-case call of each of {par} runs in flight"
+        )
+        + f"); parallel tries: {par}; "
         f"cap ${p['cap_usd']:.2f}; "
         f"fits at the high estimate: {p['fits_cap']}"
     )

@@ -1,6 +1,8 @@
 #!/bin/bash
 # Create ONE on-demand Ubuntu 24.04 VM for the PD-RL smoke (spot quota is 0).
 #   bash create_vm.sh NAME eda|tb [MACHINE_TYPE] [ZONE] [DISK_GB]
+#   MACHINE_TYPE defaults to $PDRL_MACHINE_TYPE, else n2-standard-8; runs with parallel tries
+#   (pdrl_loop --parallel N) want more cores, e.g. n2-standard-32 for 16 tries
 # - the configured fleet service account only ($PDRL_ACCOUNT, G wrapper); labels project=pdrl-eval,purpose=smoke,kind=<kind>
 # - the VM gets NO service account and NO scopes (it holds no cloud credential)
 # - SSH: a dedicated fleet key in instance metadata for user pdrl; project-wide keys blocked
@@ -10,7 +12,7 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 NAME="${1:?name}"; KIND="${2:?eda|tb}"
 case "$KIND" in eda|tb) ;; *) echo "kind must be eda|tb" >&2; exit 2;; esac
-MT="${3:-n2-standard-8}"; ZONE="${4:-$PDRL_ZONE}"; DISK="${5:-100}"; DISK_TYPE="${PDRL_DISK_TYPE:-pd-ssd}"
+MT="${3:-${PDRL_MACHINE_TYPE:-n2-standard-8}}"; ZONE="${4:-$PDRL_ZONE}"; DISK="${5:-100}"; DISK_TYPE="${PDRL_DISK_TYPE:-pd-ssd}"
 ensure_key
 PUB="$(cat "$KEY.pub")"
 SU="$(mktemp)"; SK="$(mktemp)"; CREATED=0

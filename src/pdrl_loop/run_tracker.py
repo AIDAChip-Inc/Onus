@@ -239,8 +239,9 @@ def _utc(s) -> dt.datetime | None:
 
 
 def final_progress(rd: Path, now: dt.datetime) -> dict | None:
-    """Runs done in the final stage and an ETA (serial runs: time since the final started
-    divided by runs done, times the runs left). The total comes from the final ``plan``
+    """Runs done in the final stage and an ETA (time since the final started divided by runs
+    done, times the runs left: the observed throughput, so it holds for parallel tries too;
+    with parallel tries runs.jsonl is committed in slot order, so "done" can lag a little). The total comes from the final ``plan``
     event (``n_runs_total``), else results.json's k_final x 2 x the test split."""
     runs = [r for r in _jsonl(rd / "runs.jsonl") if r.get("stage") == "final"]
     ev = [e for e in _jsonl(rd / "events.jsonl") if e.get("stage") == "final"]
@@ -266,8 +267,8 @@ def final_progress(rd: Path, now: dt.datetime) -> dict | None:
         "runs_done": done,
         "runs_total": total,
         "eta_utc": eta,
-        "basis": "serial; elapsed since the final started / runs done (the Mac mirror lags "
-        "the VM by up to one stage sync)",
+        "basis": "throughput; elapsed since the final started / runs done (the Mac mirror "
+        "lags the VM by up to one stage sync)",
     }
 
 
