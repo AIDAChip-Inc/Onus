@@ -3527,7 +3527,9 @@ class Loop(FullMethodMixin):
                     f"round {r}: search + jury + one A/B",
                     len(self.state["split"]["search"]) * int(c["k_search"])
                     + self._ab_runs_planned(),
-                    n_llm=1,  # the fixer; the jury below is priced per seat
+                    # the fixer; the jury below is priced per seat; the full method adds its
+                    # confirm and synthesis calls (full_loop._fm_round_llm)
+                    n_llm=1 + (self._fm_round_llm() if self.fm else 0),
                     jury_usd=self._jury_usd(),
                 )
                 inc = self.h("incumbent")
@@ -3660,7 +3662,7 @@ class Loop(FullMethodMixin):
         )
         res["calls_sum"] = sum_calls(self.out / "calls.jsonl")
         extra_md = ""
-        if self.fm or str(getattr(self.ds, "name", "")).endswith("sganalog"):
+        if self.fm:
             from pdrl_loop.kinds import by_kind_arms
 
             fin = [r for r in read_jsonl(self.runs_path) if r.get("stage") == "final"]
@@ -3672,12 +3674,6 @@ class Loop(FullMethodMixin):
             res["full_method"] = self._full_report()
             write_json(self.out / "full_method.json", res["full_method"])
             extra_md = self._full_md(res["full_method"], res.get("final_by_kind"))
-        elif res.get("final_by_kind"):
-            from pdrl_loop.kinds import md as kinds_md
-
-            extra_md = "\n### Final by task kind (each under its own metric)\n\n" + "\n".join(
-                kinds_md(res["final_by_kind"], ("H0", "current"))
-            ) + "\n"
         write_json(self.out / "final_results.json", res)
         (self.out / "results.md").write_text(
             run_md(res, self.tracker.run_id if self.tracker else None) + extra_md

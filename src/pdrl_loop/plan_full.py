@@ -53,10 +53,17 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
     n_cand = int(fm_get(cfg, "controls", "n_candidates", default=5))
     cal = fm_get(cfg, "calibration", "tasks", default=[]) or []
     note = None
+    if task not in ids:  # the launch gate: a task that is not oracle-valid refuses here
+        raise SystemExit(f"refused: functional task {task!r} is not oracle-valid ({src.get('source')})")
     try:
         feats = ds if hasattr(ds, "control_features") else _UpstreamFeatures(a.adapter)
-        sp = functional_split(feats, ids, task, by_task, cal, n_cand)
     except (OSError, ValueError) as exc:  # no upstream checkout on this host: counts only
+        feats = None
+        err = exc
+    if feats is not None:
+        sp = functional_split(feats, ids, task, by_task, cal, n_cand)
+    else:
+        exc = err
         note = (f"control candidates not listed ({type(exc).__name__}: {exc}); the VM's dry run "
                 "lists them; counted at n_candidates")
         sp = {"calib_tasks": [t for t in cal if t in ids and t != task], "control_candidates": []}

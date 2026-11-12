@@ -106,7 +106,8 @@ def functional_counts(cfg: dict, *, n_cal: int, n_ctrl_cand: int) -> dict:
             "final (H0 vs H-PD on the task)": 2 * k_f,
         }
         llm = {
-            "calibration (3 seats x batches)": 3 * max(1, -(-n_cal * kc // batch)) * (1 if n_cal else 0),
+            "calibration (3 seats x batches, + one answer-now retry each)":
+                2 * 3 * max(1, -(-n_cal * kc // batch)) * (1 if n_cal else 0),
             "jury (3 seats per round, + one answer-now retry each)": rounds * 3 * 2,
             "in-house confirms (at most)": rounds * int(fm.get("confirm_max", 2)),
             "variant synthesis (per finding, <= 2 calls)": cands * int(fm_get(cfg, "staging", "max_calls", default=2)),
@@ -132,6 +133,13 @@ class FullMethodMixin:
         staged variants); cli.full_method_refusal refuses any other jury_mode."""
         return bool(self.fm)
 
+    def _route(self, stage: str) -> None:
+        """The judge route of a stage (``--stage-routes``), as the core jury and fixer set it."""
+        from pdrl_loop.adapters import route_for
+
+        if hasattr(self.llm, "route") and not self.fake:
+            self.llm.route = route_for(self.cfg, stage, "judge_route")
+
     def _guard_raise(self, what: str, exc: BaseException) -> None:
         """A cost-guard refusal inside a full-method model call: the final-stage reserve is a
         clean budget stop, the cap or an overspend stop a halt (never a silent missing vote)."""
@@ -155,6 +163,9 @@ class FullMethodMixin:
         from pdrl_loop.loop import Halt
 
         c = self.cfg
+        if c.get("search_from_h0_fails"):
+            raise Halt("split (functional): search_from_h0_fails is not used with the full method "
+                       "(the searched task is fixed)", error_class="SplitMismatch")
         task = self._fmv("task")
         by_task = (c.get("prior_h0") or {}).get("by_task") or {}
         try:
@@ -236,6 +247,7 @@ class FullMethodMixin:
                 and not is_infra(r)] if self.runs_path.is_file() else []
         floors = {k: cfgc[k] for k in calib.DEFAULTS if k in cfgc}
         batch = int(cfgc.get("batch", 5))
+        self._route("jury")
         echo = sorted(getattr(self.terms, "echo", ()) or ())
         per_seat = {j: {} for j in SEATS}
         calls = []
@@ -307,6 +319,7 @@ class FullMethodMixin:
             self._save_state()
             return {"skipped": "no_failures", "top": None, "agreed": [], "answered": [], "votes": {}}
         counted = self._calibrated_seats()
+        self._route("jury")
         echo = sorted(getattr(self.terms, "echo", ()) or ())
         views = [("pass" if r["passed"] else "fail", jury_view(r, echo)) for r in recs]
         snippets = batch_jury_snippets(recs, getattr(self.ds, "strip_cmd_patterns", ()))
@@ -387,6 +400,7 @@ class FullMethodMixin:
             fam = self.ds.variant_family(task) if hasattr(self.ds, "variant_family") else None
             case = staging.staged_case(self.ds.name, f, task, [run_ids[i - 1] for i in f["runs"]], fam)
             if self._fmv("staging", "enabled", default=True) and hasattr(self.ds, "materialize_variant"):
+                self._route("fix")
                 try:
                     syn = staging.synthesize(
                         self.llm, self.ds, f, task, self.out / "staged",
@@ -452,6 +466,12 @@ class FullMethodMixin:
         return all(x == 0 for x in prev)
 
     # ---- dispose -----------------------------------------------------------------------------
+    def _fm_round_llm(self) -> int:
+        """Model calls a full-method round makes beyond the fixer and the jury: in-house
+        confirms and variant synthesis for up to max_candidates new findings."""
+        m = int(self.cfg.get("max_candidates") or 1)
+        return int(self._fmv("confirm_max", default=2)) + m * int(self._fmv("staging", "max_calls", default=2))
+
     def _fm_ab_runs(self) -> int:
         nv = int(self._fmv("staging", "n_variants", default=4))
         return 2 * (nv + len(self.state.get("controls") or [])) * int(self.cfg["k_ab"])

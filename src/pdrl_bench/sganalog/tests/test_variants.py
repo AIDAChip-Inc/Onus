@@ -37,6 +37,24 @@ def test_device_histogram_and_band():
     assert variant_band(10) == (7, 14) and variant_band(3) == (2, 7)
 
 
+def test_render_refuses_a_drawing_with_an_unlabelled_pin(monkeypatch, tmp_path):
+    """Runs everywhere (no matplotlib): the pin-coverage check that makes a variant gradable."""
+    from pdrl_bench.sganalog import render
+
+    devs = [{"name": "XM1", "type": "M", "model": "sky130_fd_pr__nfet_01v8",
+             "nodes": [("D", "ds"), ("G", "g"), ("S", "ds"), ("B", "b")], "params": {}},
+            {"name": "R1", "type": "R", "model": "", "nodes": [("A", "t"), ("B", "t")], "params": {}}]
+    full = [{"device": "XM1", "pin": p, "net": "n"} for p in "DGSB"] + \
+        [{"device": "R1", "pin": p, "net": "n"} for p in ("p0", "p1")]
+    monkeypatch.setattr(render, "draw", lambda d, out: {"drawn": full})
+    ok = render.render("x", str(tmp_path / "a.png"), lambda _t: [dict(d) for d in devs])
+    assert ok["ok"] and ok["n_devices"] == 2 and ok["n_labels"] == 6
+    monkeypatch.setattr(render, "draw", lambda d, out: {"drawn": full[:-1]})
+    bad = render.render("x", str(tmp_path / "b.png"), lambda _t: [dict(d) for d in devs])
+    assert not bad["ok"] and "R1" in bad["why"]
+    assert render.render("x", str(tmp_path / "c.png"), lambda _t: [])["ok"] is False
+
+
 UP = src_root() / "sganalog"
 
 

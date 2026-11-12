@@ -545,7 +545,8 @@ def test_cli_refuses_a_functional_split_without_the_full_method(tmp_path, capsys
     rc = cli.main(["run", "--adapter", "ext:sganalog", "--split-mode", "functional", "--cap-usd", "1",
                    "--dry-run", "--runs-root", str(tmp_path)])
     assert rc == 2 and "needs --full-method" in capsys.readouterr().err
-    rc = cli.main(["run", "--adapter", "tb", "--full-method", '{"task": "x"}', "--cap-usd", "1",
+    rc = cli.main(["run", "--adapter", "tb", "--full-method", '{"task": "x"}', "--no-search-from-h0-fails",
+                   "--cap-usd", "1",
                    "--dry-run", "--runs-root", str(tmp_path)])
     assert rc == 2 and "ext:<benchmark>" in capsys.readouterr().err
 
@@ -577,7 +578,7 @@ def test_cli_refuses_a_non_findings_jury_in_the_full_method(tmp_path, capsys):
     from pdrl_loop import cli
 
     rc = cli.main(["run", "--adapter", "ext:sganalog", "--full-method", '{"task": "x", "jury_mode": "category"}',
-                   "--cap-usd", "1", "--dry-run", "--runs-root", str(tmp_path)])
+                   "--no-search-from-h0-fails", "--cap-usd", "1", "--dry-run", "--runs-root", str(tmp_path)])
     assert rc == 2 and "only 'findings'" in capsys.readouterr().err
 
 
@@ -603,3 +604,32 @@ def test_synth_guard_refusal_is_a_budget_stop_not_a_crash(tmp_path):
     lp.llm.call = call
     res = lp.run()
     assert res["status"] == "complete" and res.get("budget_stop", {}).get("stage") == "jury"
+
+
+def test_cli_refuses_full_method_with_an_h0_screened_search(tmp_path, capsys):
+    from pdrl_loop import cli
+
+    rc = cli.main(["run", "--adapter", "ext:sganalog", "--full-method", '{"task": "x"}',
+                   "--search-from-h0-fails", "--cap-usd", "1", "--dry-run", "--runs-root", str(tmp_path)])
+    assert rc == 2 and "search_from_h0_fails" in capsys.readouterr().err
+
+
+def test_dry_run_refuses_a_task_that_is_not_oracle_valid(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "nothing"))
+    with pytest.raises(SystemExit, match="not oracle-valid"):
+        _plan(tmp_path, monkeypatch, capsys, "--full-method",
+              json.dumps({**json.loads(json.dumps(FM)), "task": "vlm999"}))
+
+
+def test_core_sganalog_results_gain_no_per_kind_block(tmp_path):
+    """Without full_method an SGAnalog run's results are what they were (the pinned record)."""
+    from pdrl_loop.tests.selftest_v2 import _StubDS
+
+    class _Sg(_StubDS):
+        name = "ext:sganalog"
+
+    out = tmp_path / "run"
+    Loop(_Sg(fail_tasks=["t1"]), _cfg(out)).run()
+    fr = json.loads((out / "final_results.json").read_text())
+    assert "final_by_kind" not in fr and "full_method" not in fr
+    assert "Full method" not in (out / "results.md").read_text()

@@ -147,14 +147,16 @@ full PD-RL method (`loop.full_loop`, protocol "Full method"): judge calibration 
 RLNVR mining (same-issue 2-of-3, outside-high confirmed in-house, per-seat status), staged cases
 with synthesized variants validated by the benchmark grader, nearby controls with the MOVED/HELD
 rule, the failing-then-passing test enforced, a clustered A/B, the stopping rule, and A/A and
-sham-harm checks. Without `full_method` none of it runs, so the pinned configs reproduce as before.
+sham-harm checks. Without `full_method` none of it runs and every decision is unchanged, so the
+pinned configs reproduce as before; the only new artifact field there is `seat_health` in each jury
+file (each seat's answer status).
 
 | Config | Status | Design | Cap | Spend | Time |
 |---|---|---|---|---|---|
-| `functional_sganalog_one` | registered as a functional check (`prereg/functional_sganalog_one.md`, sha256 pinned); not run | task vlm043 searched and finaled (in-sample, no claim); 11 calibration tasks; 5 control candidates -> 3 controls; 4 variants per finding; up to 2 candidates x 2 rounds; A/A + sham-harm; k_ab 3, k_final 5; `parallel` 16 | 130 (dry run: cap needed up to $126.84) | ~$38-71 | ~1-2.5 h + VM setup |
+| `functional_sganalog_one` | registered as a functional check (`prereg/functional_sganalog_one.md`, sha256 pinned); not run | task vlm043 searched and finaled (in-sample, no claim); 11 calibration tasks; 5 control candidates -> 3 controls; 4 variants per finding; up to 2 candidates x 2 rounds; A/A + sham-harm; k_ab 3, k_final 5; `parallel` 16 | 135 (dry run: cap needed up to $132.24) | ~$43-77 | ~1-2.5 h + VM setup |
 
-`bash scripts/run_experiment.sh sganalog plan --for functional --cap 130` prints the plan;
-`bash scripts/run_experiment.sh sganalog functional --cap 130 --yes-spend` launches it.
+`bash scripts/run_experiment.sh sganalog plan --for functional --cap 135` prints the plan;
+`bash scripts/run_experiment.sh sganalog functional --cap 135 --yes-spend` launches it.
 
 ## Parallel tries
 

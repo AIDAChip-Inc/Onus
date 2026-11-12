@@ -50,7 +50,9 @@ searched and finaled in-sample, cannot support one.
   arm, interleaved. Accept iff the one-sided 95% lower bound of the clustered gain > 0 (clusters =
   findings; effective n = number of clusters), the cluster-weighted sign-flip p_gain < 0.05,
   every control HELD, and the failing-then-passing test holds.
-- Stopping: 2 rounds, or earlier after two rounds without a new high-severity finding.
+- Stopping: 2 rounds (the cap). The paper's rule (stop after two consecutive rounds with no new
+  high-severity finding) is on and recorded per round (`new_high`), but it can only stop a round
+  3 or later, so at this cap it never ends the search early.
 - A/A (candidate = incumbent) and sham-harm (the incumbent plus a deliberately harmful
   instruction) once each, through the same dispose step, on up to 4 variants plus the controls.
 - Final: H0 vs H-PD on vlm043, k_final 5 per arm. Reported per task kind (transcription: exact

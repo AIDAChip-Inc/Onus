@@ -1081,6 +1081,8 @@ def full_method_refusal(a) -> str | None:
         return "--full-method needs an ext:<benchmark> adapter"
     if (a.agent or "bare") != "bare":
         return "--full-method runs the bare text harness only"
+    if a.search_from_h0_fails:
+        return "--full-method fixes the searched task: search_from_h0_fails is not used with it"
     if fm.get("jury_mode", "findings") != "findings":
         return (f"full_method.jury_mode {fm.get('jury_mode')!r}: the full method mines RLNVR "
                 "findings (its A/B check set is their staged variants); only 'findings'")
