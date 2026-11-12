@@ -170,7 +170,9 @@ class CostGuard:
         #: and clears it for the final). The cap itself stays hard either way.
         self.floor_usd = 0.0
         self._n = 0
-        self._lock = threading.Lock()
+        # re-entrant: ``committed`` takes it too, and reserve / search_headroom read it while
+        # holding it. Parallel tries (Loop ``parallel``) reserve and settle from several threads.
+        self._lock = threading.RLock()
         # Resume: replay a prior ledger so a restarted run keeps its spend. A reservation with no
         # settle (the process died mid-call: SIGKILL, preemption, OOM) counts as spent in full,
         # like an unmetered call: the call may have run and been billed. rid restarts at 1 after
@@ -219,7 +221,11 @@ class CostGuard:
 
     @property
     def committed(self) -> float:
-        return self.spent + sum(r.max_usd for r in self.open.values())
+        """Spent + every open reservation: with N tries in flight, N reservations (each its run's
+        ceiling + one call bound) are open at once, and a new one is refused when it does not fit
+        on top of them all, so the cap stays hard whatever N is."""
+        with self._lock:
+            return self.spent + sum(r.max_usd for r in self.open.values())
 
     def remaining(self) -> float:
         return max(0.0, self.cap_usd - self.committed)

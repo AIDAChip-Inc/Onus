@@ -20,6 +20,9 @@
 #                    pool is src/pdrl_loop/configs/tb_pool_smoke_v2.txt)
 #   --oracle FILE    plan only: oracle file (default results/oracle_2026-11-11/oracle_<b>.json)
 #   --keep-vm        do not tear the VM down at the end (default: sync, delete, verify)
+#   --machine TYPE   GCE machine type (default: n2-standard-16 EDA, n2-standard-8 TB; an EDA run
+#                    with parallel tries, config "parallel" or "-- --parallel N" > 1, gets
+#                    n2-standard-32; env PDRL_MACHINE_TYPE also overrides)
 #   --print-only     print every step's command and exit 0 (no cloud call, no spend)
 #
 # Paid path: net_fw -> create_vm -> provision_vm -> push_keys -> api_preflight -> verify ($0)
@@ -36,7 +39,7 @@ die() { echo "run_experiment: $*" >&2; exit 2; }
 BENCH="${1:-}"; KIND="${2:-}"
 [[ -n "$BENCH" && -n "$KIND" ]] || die "usage: run_experiment.sh BENCHMARK KIND [--cap USD --yes-spend] [...]"
 shift 2
-CAP=""; YES=0; VM=""; TASK_LIST=""; ORACLE=""; KEEP=0; PRINT=0; FOR=full; EXTRA=()
+CAP=""; YES=0; VM=""; TASK_LIST=""; ORACLE=""; KEEP=0; PRINT=0; FOR=full; EXTRA=(); MACHINE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --cap) [[ $# -ge 2 ]] || die "--cap needs a value"; CAP="$2"; shift 2 ;;
@@ -47,6 +50,7 @@ while [[ $# -gt 0 ]]; do
     --oracle) [[ $# -ge 2 ]] || die "--oracle needs a value"; ORACLE="$2"; shift 2 ;;
     --keep-vm) KEEP=1; shift ;;
     --for) [[ $# -ge 2 ]] || die "--for needs a value"; FOR="$2"; shift 2 ;;
+    --machine) [[ $# -ge 2 ]] || die "--machine needs a value"; MACHINE="$2"; shift 2 ;;
     --print-only) PRINT=1; shift ;;
     --) shift; EXTRA=("$@"); break ;;
     *) die "unknown option $1 (pass run options after --)" ;;
@@ -101,6 +105,27 @@ fi
 VM="${VM:-pdrl-$BENCH-$KIND}"
 PY="${PDRL_PY_LOCAL:-python3}"
 
+# Parallel tries (config "parallel", or "-- --parallel N" which wins): an EDA run with more than
+# one try in flight gets a bigger VM (each try is a caged CLI plus its own ngspice / grader).
+PAR=1
+CFG_JSON="$ROOT/src/pdrl_loop/configs/${CONFIG:-none}.json"
+if [[ -f "$CFG_JSON" ]]; then
+  PAR="$("$PY" -c 'import json,sys; v=json.load(open(sys.argv[1])).get("parallel") or 1; print(v if isinstance(v, int) else 1)' "$CFG_JSON" 2>/dev/null || echo 1)"
+fi
+for ((i = 0; i < ${#EXTRA[@]}; i++)); do
+  case "${EXTRA[$i]}" in
+    --parallel) PAR="${EXTRA[$((i + 1))]:-$PAR}" ;;
+    --parallel=*) PAR="${EXTRA[$i]#--parallel=}" ;;
+  esac
+done
+[[ "$PAR" =~ ^[0-9]+$ ]] || die "--parallel must be a whole number, got '$PAR'"
+MACHINE="${MACHINE:-${PDRL_MACHINE_TYPE:-}}"
+if [[ -n "$MACHINE" ]]; then
+  MT="$MACHINE"
+elif [[ "$VMKIND" == eda && "$PAR" -gt 1 ]]; then
+  MT=n2-standard-32
+fi
+
 say() { printf '+'; printf ' %q' "$@"; printf '\n'; }
 run() { say "$@"; [[ $PRINT -eq 1 ]] || "$@"; }
 
@@ -152,6 +177,12 @@ else
   [[ $PRINT -eq 1 ]] || bash "$F/verify_tb.sh" "$VM" ${POOL:+"$POOL"} | tee "$VERIFY_LOG"
 fi
 [[ "$KIND" == verify ]] && exit 0
+# Parallel tries grade SGAnalog / AnalogCoder concurrently (one OpenMP thread per grader): only
+# when this VM's grade-parallel oracle pass gave the serial pass's verdicts on every task.
+if [[ "$PAR" -gt 1 && $PRINT -eq 0 && ( "$BENCH" == sganalog || "$BENCH" == analogcoder ) ]]; then
+  grep -q "^grade_parallel $BENCH rc=0 verdicts_identical=true" "$VERIFY_LOG" \
+    || die "refused: parallel $PAR needs identical grade-parallel oracle verdicts for $BENCH (verify_eda.sh: $(grep "^grade_parallel $BENCH" "$VERIFY_LOG" | cut -c1-200)); not launching"
+fi
 
 run bash "$F/push_keys.sh" "$VM"
 run bash "$F/api_preflight.sh" "$VM"

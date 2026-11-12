@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -44,11 +45,19 @@ def write_json(path: Path, obj) -> Path:
     return path
 
 
+#: One process-wide lock for every JSONL append: with parallel tries (Loop ``parallel``) the
+#: ledger, runs, calls, events and halts files are appended from several threads, and one
+#: buffered ``write`` of a long line is not one atomic syscall.
+_APPEND_LOCK = threading.Lock()
+
+
 def append_jsonl(path: Path, obj) -> None:
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a") as f:
-        f.write(json.dumps(obj, default=str) + "\n")
+    line = json.dumps(obj, default=str) + "\n"
+    with _APPEND_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a") as f:
+            f.write(line)
 
 
 def read_jsonl(path: Path) -> list[dict]:

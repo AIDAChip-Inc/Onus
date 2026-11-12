@@ -12,7 +12,20 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from pathlib import Path
+
+#: Held by every in-process change of ``os.environ`` made while tries may overlap
+#: (pdrl_loop.adapters.ext._SharedEnv) and by :func:`environ_snapshot`, so a copy of the env
+#: taken on another thread never iterates a dict that is changing size.
+ENV_LOCK = threading.RLock()
+
+
+def environ_snapshot() -> dict[str, str]:
+    """A consistent copy of ``os.environ`` (see ENV_LOCK)."""
+    with ENV_LOCK:
+        return dict(os.environ)
+
 
 #: Default scratch root (upstream clones, PDK, grader venvs). Override with EXT_BENCH_ROOT.
 DEFAULT_EXT_BENCH_ROOT = "~/pdrl-ext-bench"

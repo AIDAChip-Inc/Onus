@@ -11,7 +11,7 @@ protocol itself is [`docs/protocol.md`](protocol.md).
 
 ```bash
 bash scripts/run_experiment.sh BENCHMARK KIND [--cap USD --yes-spend] [--task-list FILE] \
-     [--vm NAME] [--keep-vm] [--print-only] [-- extra pdrl_loop run args]
+     [--vm NAME] [--machine TYPE] [--keep-vm] [--print-only] [-- extra pdrl_loop run args]
 ```
 
 | KIND | Cost | Config | What runs |
@@ -24,7 +24,9 @@ bash scripts/run_experiment.sh BENCHMARK KIND [--cap USD --yes-spend] [--task-li
 | `paper` | paid | `paper_<benchmark>_claude` | a pre-registered run; refused unless its config pins a prereg (`prereg_path` + `prereg_sha256`) |
 
 BENCHMARK is `verilogeval`, `rtllm`, `cvdp`, `sganalog`, `analogcoder` (EDA VM,
-n2-standard-16) or `tb` (Terminal-Bench 2.1, Docker VM, n2-standard-8).
+n2-standard-16; n2-standard-32 when the run has parallel tries, see below) or `tb`
+(Terminal-Bench 2.1, Docker VM, n2-standard-8). `--machine TYPE` (or `PDRL_MACHINE_TYPE`)
+overrides the machine type.
 
 A paid kind is refused without `--cap USD` (no default cap exists) and without `--yes-spend`.
 The paid path is: `net_fw` -> `create_vm` (with a dead-man limit of 6 h smoke, 12 h screen,
@@ -61,7 +63,8 @@ its own VM produced.
 
 Per-run costs are measured agent-run costs (cost-guard ledger) of plain Claude, effort high.
 "Run" = one agent try at one task. Times are wall time per run on one VM, runs serial within a
-stage. Judges and fixer add about $0.5 per call, about 5 calls per round.
+stage (with parallel tries a stage takes about runs / parallel x this; see "Parallel tries").
+Judges and fixer add about $0.5 per call, about 5 calls per round.
 
 | Benchmark | Adapter | Licence | Oracle pool (2026-11-11) | Model | Cost per run, mean (max) | Time per run | Source |
 |---|---|---|---|---|---|---|---|
@@ -126,14 +129,57 @@ needs a pinned prereg.
 | Config | Status | Design | Cap | Spend | Time |
 |---|---|---|---|---|---|
 | `paper_analogcoder_claude` | registered (`prereg/analogcoder_2026-11-10.md`, sha256 pinned); run 2026-11-11 | full benchmark, in-sample: 19 tasks, check = 4 headroom, 3 protected, 2 rounds, k_ab = k_final = 5 | 120 | $50.32 | ~5.5 h |
-| `paper_sganalog_claude` | **DRAFT** (`prereg/DRAFT_sganalog_held_out.md`, not pinned; `paper` refuses it) | held out: check 11 headroom + 3 protected, test 10 headroom + 10 always-pass, 2 rounds, k_ab = k_final = 5 | 155 | ~$47-84 | ~14-15 h |
+| `paper_sganalog_claude` | **DRAFT** (`prereg/DRAFT_sganalog_held_out.md`, not pinned; `paper` refuses it) | held out: check 11 headroom + 3 protected, test 10 headroom + 10 always-pass, 2 rounds, k_ab = k_final = 5; `parallel` 16 | 210 | ~$47-84 | ~1.5-2 h (14-15 h serial) |
 
 The held-out design is split mode `held_out` (`loop.HELD_OUT_RULE`): from the prior H0 record
 (the SGAnalog screen), the headroom tasks are dealt to check and test stratified by prior pass
 rate, the always-pass tasks to test and protected by a seeded shuffle, and no test task is
 ever searched, checked or protected. `--held-out-test 10/10` sets the test mix, `--sizes
 11/11/20` the check and test sizes. To register the SGAnalog run: settle the draft's open
-points, pin it, `prereg-check`, then `run_experiment.sh sganalog paper --cap 155 --yes-spend`.
+points, pin it, `prereg-check`, then `run_experiment.sh sganalog paper --cap 210 --yes-spend`
+(16 tries in flight on an n2-standard-32; the launch is refused unless the VM's grade-parallel
+oracle re-check below shows identical verdicts).
+
+## Parallel tries
+
+`parallel` (config key, or `--parallel N`; default 1 = serial) runs up to N agent tries of a
+stage at once (a thread pool; each try is its own caged `claude -p`, API-bound). It changes the
+wall time only:
+
+- **Same run, same numbers.** The (rep, task, arm) slots, their order (an A/B alternates the
+  arm order across reps), the run ids, the per-try records and their order in `runs.jsonl` and
+  the agent rows of `calls.jsonl` are those of the serial run: each finished try is first
+  written to `runs_unordered.jsonl` (crash safety) and committed in slot order. Stats, the jury's
+  input, results and resume therefore match the serial run. A resume commits a try found only
+  in `runs_unordered.jsonl` without paying for it again. On an error no new try starts; the
+  tries already running finish and are kept, then the stage stops as the serial run would.
+- **The cap stays hard.** Every try in flight holds its own reservation (its ceiling + one
+  worst-case call), and a reservation that does not fit on top of all open ones is refused. The
+  final reserve holds one call bound per final try in flight (min(N, final tries)), the search
+  pre-check leaves room for N tries' full reservations, and the dry run's `cap needed`,
+  `final-stage reserve` and `smallest workable cap` include the same terms (N = 1 gives the
+  serial numbers). Expect a higher cap for the same expected spend: SGAnalog draft, N = 16,
+  cap needed $188-210 vs $129-151 serial.
+- **Grading.** SGAnalog and AnalogCoder grading is limited host-wide by lock files
+  (`grade_slots`, `--grade-slots`; default one per CPU when N > 1, else 1 = the single lock of
+  every recorded run). With more than one slot each grader runs with `OMP_NUM_THREADS=1`
+  (and OpenBLAS / MKL / numexpr / vecLib at 1 thread), so concurrent ngspice decks no longer
+  oversubscribe the CPU (the cause of the 300 s ngspice timeouts that made grading serial).
+- **Before a paid parallel run ($0 oracle re-check).** `fleet/verify_eda.sh` (part of every
+  paid EDA path and of `run_experiment.sh <benchmark> verify`) grades the SGAnalog and
+  AnalogCoder oracle twice: serial, then with `--grade-slots $(nproc)` and one thread per
+  grader, and prints `grade_parallel <benchmark> ... verdicts_identical=true|false`. A paid run
+  with parallel tries on those benchmarks launches only when it is `true` for its benchmark.
+  To check ahead of time: `bash scripts/run_experiment.sh sganalog verify --machine
+  n2-standard-32` ($0 model; VM time). AnalogCoder already showed identical verdicts with
+  `OMP_NUM_THREADS=1` (`adapters/exclusions.json`).
+- **Machine.** An EDA run with N > 1 gets an n2-standard-32 VM (`--machine` overrides).
+- The analog stage-0 cage tool probe runs once (under a lock). A failed probe now fails every
+  later try at $0, serial runs included; before this change an infra retry after a failed probe
+  went ahead without a verified cage.
+- A runner that does not declare itself parallel-safe (product-agent plugins, Terminal-Bench)
+  runs serial whatever N says (recorded as a `parallel` event; the manifest records
+  `parallel` and `grade_slots`).
 
 ## Outputs, results and comparison
 

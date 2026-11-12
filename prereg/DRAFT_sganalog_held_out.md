@@ -60,9 +60,11 @@ as `results/screen_cvdp_sganalog_2026-11-11/`): 21 headroom tasks (at least one 
 
 ## 6. Budget
 
-Cap $155 (dry run: 524 runs + 10 judge/fixer calls at 2 rounds, $46.92-83.60 spend at $0.08-
-0.15 per run; cap needed $128.87-151.48 with the $95.64 final reserve of 200 runs at a fixed
-$0.47 ceiling plus one $1.64 call bound). Wall about 14-15 h serial: VM with a 36 h limit.
+Cap $210 (dry run: 524 runs + 10 judge/fixer calls at 2 rounds, $46.92-83.60 spend at $0.08-
+0.15 per run; with 16 tries in flight (config `parallel` 16), cap needed $188.12-209.68 with the
+$120.24 final reserve of 200 runs at a fixed $0.47 ceiling plus one $1.64 call bound per final try
+in flight). Parallel tries change neither the run set, the run ids nor the statistics, only the
+wall time: about 1.5-2 h on an n2-standard-32 VM (14-15 h serial); the VM keeps a 36 h limit.
 
 ## 7. Open points before registration
 

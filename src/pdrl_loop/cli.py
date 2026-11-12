@@ -358,6 +358,23 @@ def build_parser() -> argparse.ArgumentParser:
         "pair is excluded from both arms and reported",
     )
     r.add_argument(
+        "--parallel",
+        type=int,
+        default=1,
+        help="agent tries run at once within a stage (thread pool; default 1 = serial). Run "
+        "ids, runs.jsonl order, stats and resume match the serial run; every try in flight "
+        "holds its own cost reservation (ceiling + one call bound), and the final reserve "
+        "holds one call bound per final try in flight",
+    )
+    r.add_argument(
+        "--grade-slots",
+        type=int,
+        default=None,
+        help="SGAnalog / AnalogCoder: graders run at once on this host (lock files; default: "
+        "one per CPU with --parallel > 1, else 1 = the serial lock). Above 1 each grader runs "
+        "with OMP_NUM_THREADS=1 (and OpenBLAS / MKL); check verdicts with fleet/verify_eda.sh",
+    )
+    r.add_argument(
         "--clear-overspend",
         action="store_true",
         help="resume after an overspend stop (a call settled above its reservation): "
@@ -1303,6 +1320,8 @@ def cmd_run(a) -> int:
         "prefer_protected": _csv(a.prefer_protected),
         "prior_h0_source": None,
         "infra_retries": a.infra_retries,
+        "parallel": a.parallel,
+        "grade_slots": a.grade_slots,
         "clear_overspend": a.clear_overspend,
         "agent": a.agent,
         "split_mode": a.split_mode,
@@ -1404,6 +1423,12 @@ def cmd_run(a) -> int:
         cfg.update(n_search=0, n_val=0, n_test=0, n_protected=0)
         cfg["final_reserve_run_usd"] = None
         a.stages = ",".join(s for s in a.stages.split(",") if s in ("split", "h0"))
+    if a.parallel < 1 or (a.grade_slots is not None and a.grade_slots < 1):
+        print(
+            f"refused: --parallel ({a.parallel}) and --grade-slots ({a.grade_slots}) must be >= 1",
+            file=sys.stderr,
+        )
+        return 2
     floors = check_floors(cfg)
     if floors:
         print(

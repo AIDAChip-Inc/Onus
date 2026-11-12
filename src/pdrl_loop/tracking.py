@@ -340,6 +340,12 @@ class Tracker:
         p.parent.mkdir(parents=True, exist_ok=True)
         from pdrl_loop.util import mask_secrets
 
+        with self._lock:  # parallel tries can fail in the same second: never overwrite one
+            n = 1
+            while p.exists():
+                n += 1
+                p = p.with_name(f"{p.stem.split('__')[0]}__{n}.txt")
+            p.touch()
         p.write_text(
             mask_secrets(
                 "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))

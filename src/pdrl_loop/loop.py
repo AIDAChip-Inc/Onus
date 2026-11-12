@@ -6,7 +6,10 @@ Every artifact lands in the run dir (``--out``; the run store layout is
   split.json            seeded split + sha256 (val/test registered BEFORE any agent run;
                         the search split is then drawn from tasks H0 fails, see stage_h0)
   harness/H0/, H1/ ...  harness versions (+ H1.diff)
-  runs.jsonl            one record per agent run (all stages)
+  runs.jsonl            one record per agent run (all stages), in (rep, task, arm) slot order
+                        whatever ``parallel`` is
+  runs_unordered.jsonl  parallel tries only: each run as it finishes (crash safety; a resume
+                        commits a run found only here to runs.jsonl without paying again)
   transcripts/raw|stripped|session/   raw stream, jury view, the CLI's own session JSONL
   grader/               grader detail / verifier logs per run (never shown to a model)
   jury/raw/<vendor>.txt raw judge replies; jury.json = findings + 2-of-3 agreement
@@ -27,10 +30,13 @@ written, and the run dir is synced.
 from __future__ import annotations
 
 import json
+import os
 import platform
 import random
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pdrl_loop import __version__
@@ -78,6 +84,7 @@ from pdrl_loop.jury import (
     seat_max_tokens,
 )
 from pdrl_loop.llm import LLM, FakeLLM
+from pdrl_loop.plan import parallel_of
 from pdrl_loop.results import FULL_BENCHMARK_LABEL
 from pdrl_loop.skill_audit import candidate_context
 from pdrl_loop.stats import (
@@ -653,6 +660,19 @@ class Loop:
         for r in read_jsonl(self.runs_path) if self.runs_path.is_file() else []:
             if r.get("run_id"):
                 self.finished.setdefault(r["run_id"], r)
+        # Parallel tries write each finished run here first and commit it to runs.jsonl in slot
+        # order; a run found only here (the process died before its commit) is committed on
+        # resume, never paid for again.
+        self.spool_path = self.out / "runs_unordered.jsonl"
+        self._spooled: dict[str, dict] = {}
+        for r in self._read_spool():
+            rid = r.get("run_id")
+            if rid and rid not in self.finished:
+                self._spooled.setdefault(rid, r)
+        #: guards self.state and state.json against writes from parallel tries
+        self._state_lock = threading.RLock()
+        #: per worker thread: the run records of the slot it is running (parallel tries)
+        self._tls = threading.local()
         self.t0 = time.monotonic()
         self.start = select_start_harness(ds, cfg)
         self.terms = ds.leak_terms()
@@ -678,19 +698,87 @@ class Loop:
                 or_provider=cfg["or_provider"],
                 tracker=tracker,
             )
+        self.parallel = self._resolve_parallel()
+        self.grade_slots = self._resolve_grade_slots()
+        if tracker:
+            tracker.update_manifest(
+                parallel=self.parallel,
+                parallel_requested=parallel_of(cfg),
+                grade_slots=self.grade_slots,
+            )
+
+    # ---- parallel tries ----------------------------------------------------
+    def _read_spool(self) -> list[dict]:
+        """The spool's records; a line that does not parse (the process was killed mid-write)
+        is skipped: that run is simply not reused (its reservation stays charged in full)."""
+        if not self.spool_path.is_file():
+            return []
+        out = []
+        for ln in self.spool_path.read_text(errors="replace").splitlines():
+            if not ln.strip():
+                continue
+            try:
+                rec = json.loads(ln)
+            except ValueError:
+                continue
+            if isinstance(rec, dict):
+                out.append(rec)
+        return out
+
+    def _resolve_parallel(self) -> int:
+        """Tries run at once within a stage (config ``parallel``, default 1 = serial). A runner
+        that does not declare ``parallel_safe`` runs serial whatever the config says (event)."""
+        n = parallel_of(self.cfg)  # ValueError below 1
+        if n > 1 and not getattr(self.runner, "parallel_safe", False):
+            if self.tracker:
+                self.tracker.event(
+                    stage="setup",
+                    phase="parallel",
+                    status="serial",
+                    parallel_requested=n,
+                    reason=f"runner {type(self.runner).__name__} is not parallel-safe",
+                )
+            return 1
+        return n
+
+    def _resolve_grade_slots(self) -> int | None:
+        """Host-wide grade slots of a benchmark whose grading is limited (adapters.ext
+        GRADE_CONCURRENCY): config ``grade_slots``; else, with parallel tries, one per CPU
+        (``PDRL_GRADE_SLOTS`` overrides that default); else 1, the serial lock of every recorded
+        run. None for a dataset without grade slots."""
+        if (
+            not hasattr(self.ds, "set_grade_slots")
+            or getattr(self.ds, "grade_concurrency", None) != 1
+        ):  # grading is not limited for this benchmark
+            return None
+        from pdrl_loop.adapters.ext import GRADE_SLOTS_ENV
+
+        n = self.cfg.get("grade_slots")
+        if n is None and self.parallel > 1 and not os.environ.get(GRADE_SLOTS_ENV):
+            n = os.cpu_count() or 1
+        if n is not None:
+            self.ds.set_grade_slots(int(n))
+        return int(getattr(self.ds, "grade_slots", 1) or 1)
+
+    def _in_flight(self, n_runs: int) -> int:
+        """How many of ``n_runs`` tries can be in flight at once (each holds its own reservation:
+        its ceiling + one call bound)."""
+        return min(int(self.parallel), int(n_runs)) if n_runs > 0 else 0
 
     # ---- plumbing --------------------------------------------------------
     def _save_state(self):
-        write_json(self.state_path, self.state)
+        with self._state_lock:
+            write_json(self.state_path, self.state)
 
     def _done(self, stage):
         return stage in self.state["done"]
 
     def _mark(self, stage, **kw):
-        if stage not in self.state["done"]:
-            self.state["done"].append(stage)
-        self.state.update(kw)
-        self._save_state()
+        with self._state_lock:
+            if stage not in self.state["done"]:
+                self.state["done"].append(stage)
+            self.state.update(kw)
+            self._save_state()
 
     def h(self, key) -> Harness:
         return Harness(Path(self.state[key]))
@@ -705,8 +793,9 @@ class Loop:
     def _final_reserve(self) -> float:
         """USD kept back for the final stage while the search runs: 2 arms x test tasks x
         k_final x the fixed final per-run ceiling (``final_reserve_run_usd``) + one worst-case
-        call past a ceiling (``_call_reserve_usd``: final runs are serial, one is in flight at
-        a time). 0 without that option, and under a $0 cap (a fake dry run keeps nothing)."""
+        call past a ceiling (``_call_reserve_usd``) for EVERY final run that can be in flight at
+        once (min(parallel, final runs); 1 when serial). 0 without that option, and under a $0
+        cap (a fake dry run keeps nothing)."""
         from pdrl_loop.plan import final_reserve_usd
 
         if (
@@ -717,7 +806,9 @@ class Loop:
             return 0.0
         n_t = (self.state.get("sizes") or {}).get("test", self.cfg["n_test"])
         # one computation with the dry run (plan.final_reserve_usd)
-        return final_reserve_usd(self.cfg, self._call_reserve_usd(), n_test=int(n_t))
+        return final_reserve_usd(
+            self.cfg, self._call_reserve_usd(), n_test=int(n_t), parallel=self.parallel
+        )
 
     def _final_run_ceiling(self) -> float:
         """The FIXED per-run ceiling of every final-stage run, both arms: ``final_reserve_run_usd``
@@ -730,8 +821,9 @@ class Loop:
     def _final_budget(self, test: list[str]) -> float:
         """The final stage's fixed per-run budget, reserved up front: every final run (both arms)
         gets the SAME ceiling F; the stage starts only when all of its runs not yet made fit at F
-        (n_left x F + one call bound under the cap), else it is a budget stop with no final run
-        (never a shrunken ceiling for the later runs). Kept in state, so a resume reuses F."""
+        (n_left x F + one call bound per run in flight, min(parallel, n_left), under the cap),
+        else it is a budget stop with no final run (never a shrunken ceiling for the later
+        runs). Kept in state, so a resume reuses F."""
         f = self.state.get("final_run_budget_usd")
         if f is None:
             f = self._final_run_ceiling()
@@ -745,10 +837,12 @@ class Loop:
             for task in test:
                 for a, hz in (("H0", h0), ("current", cur)):
                     rid = sha256_obj(["final", a, task, rep, hz.sha])[:16]
-                    if rid not in self.finished:
+                    # a spooled run (parallel tries) is committed on resume, never paid again
+                    if rid not in self.finished and rid not in self._spooled:
                         n_left += 1
         call = self._call_reserve_usd()
-        need = n_left * float(f) + (call if n_left else 0.0)
+        m = self._in_flight(n_left)
+        need = n_left * float(f) + m * call
         left = self.guard.cap_usd - self.guard.committed
         if self.tracker:
             self.tracker.event(
@@ -757,6 +851,7 @@ class Loop:
                 status="ok" if left + 1e-9 >= need else "budget_stop",
                 final_run_budget_usd=f,
                 n_runs_left=n_left,
+                in_flight=m,
                 call_reserve_usd=round(call, 6),
                 need_usd=round(need, 6),
                 left_usd=round(left, 6),
@@ -768,8 +863,9 @@ class Loop:
             )
         if left + 1e-9 < need:
             reason = (
-                f"final: {n_left} run(s) at the fixed ${float(f):.4f} ceiling + one call bound "
-                f"${call:.4f} = ${need:.4f} > ${left:.4f} left under the cap; no final run "
+                f"final: {n_left} run(s) at the fixed ${float(f):.4f} ceiling + {m} x the call "
+                f"bound ${call:.4f} ({m} in flight) = ${need:.4f} > ${left:.4f} left under the "
+                "cap; no final run "
                 "(the ceiling is never shrunk, so both arms keep equal budgets)"
             )
             self.state["final_budget_stop"] = {"reason": reason, "at": now()}
@@ -843,11 +939,12 @@ class Loop:
         if self.guard.floor_usd <= 0:
             return
         est = self._est_run_usd()
-        # the last run still reserves its full ceiling plus one call's worst case on top
+        # the last runs still reserve their full ceiling plus one call's worst case on top
         # (cost.call_bound_usd: the CLI checks its budget only after a call returns), so
-        # leave room for that too
-        call = self._call_reserve_usd() if n_runs else 0.0
-        tail = max(0.0, float(self.cfg["run_ceiling_usd"]) - est) if n_runs else 0.0
+        # leave room for that too: one such tail per run in flight (min(parallel, n_runs))
+        m = self._in_flight(n_runs)
+        call = self._call_reserve_usd() * m
+        tail = max(0.0, float(self.cfg["run_ceiling_usd"]) - est) * m
         need = (
             n_runs * est
             + tail
@@ -864,6 +961,7 @@ class Loop:
                 what=what,
                 need_usd=round(need, 6),
                 call_reserve_usd=round(call, 6),
+                in_flight=m,
                 headroom_usd=round(room, 6),
                 floor_usd=self.guard.floor_usd,
                 spent_usd=round(self.guard.spent, 6),
@@ -1031,6 +1129,22 @@ class Loop:
                     passed=prev.get("passed"),
                 )
             return dict(prev)
+        spooled = self._spooled.pop(rid, None)
+        if spooled is not None:  # finished by parallel tries, never committed: commit, not pay
+            if self.tracker:
+                self.tracker.event(
+                    stage=stage,
+                    phase="reuse",
+                    status="ok",
+                    agent_run_id=rid,
+                    task=task,
+                    arm=a,
+                    rep=rep,
+                    passed=spooled.get("passed"),
+                    from_spool=True,
+                )
+            self._emit(spooled, spool=False)
+            return spooled
         try:
             rec = self.runner.run(task, hz, stage=stage, arm=a, rep=rep)
         except FloorReached as exc:
@@ -1047,12 +1161,13 @@ class Loop:
                 },
             )
             if isinstance(exc, OverspendStop):
-                self.state["overspend_stop"] = {
-                    "stage": stage,
-                    "reason": str(exc),
-                    **(self.guard.overspend or {}),
-                }
-                self._save_state()
+                with self._state_lock:
+                    self.state["overspend_stop"] = {
+                        "stage": stage,
+                        "reason": str(exc),
+                        **(self.guard.overspend or {}),
+                    }
+                    self._save_state()
                 raise Halt(
                     f"budget stop in {stage}: {exc}", error_class="OverspendStop"
                 ) from None
@@ -1107,11 +1222,27 @@ class Loop:
         ):
             rec["followed_change_detail"] = fc
         self._grader_log(rec)
+        self._emit(rec)
+        return rec
+
+    def _emit(self, rec: dict, *, spool: bool = True) -> None:
+        """A finished run record: committed now (serial), or, inside a parallel try, written to
+        the spool and buffered for the in-order commit (``_run_parallel``)."""
+        buf = getattr(self._tls, "buf", None)
+        if buf is None:
+            self._commit(rec)
+            return
+        if spool:
+            append_jsonl(self.spool_path, rec)
+        buf.append(rec)
+
+    def _commit(self, rec: dict) -> None:
+        """calls.jsonl rows + runs.jsonl line + resume index of one run record (the main thread
+        only, in slot order)."""
         # first: it fills the run's thinking total from the per-message rows
         self._track_run(rec)
         append_jsonl(self.runs_path, rec)
-        self.finished.setdefault(rid, rec)
-        return rec
+        self.finished.setdefault(rec["run_id"], rec)
 
     def _behaviour_specs_for(
         self, stage: str, a: str, hz: Harness
@@ -1142,7 +1273,11 @@ class Loop:
     def _run_set(
         self, stage, arm, harness, tasks, k, *, interleave_with=None
     ) -> list[dict]:
-        recs = []
+        """Every (rep, task, arm) slot of a stage, in that fixed order (an A/B alternates the
+        arm order across reps). ``parallel`` > 1 runs up to that many slots at once; the
+        returned records, runs.jsonl and the calls.jsonl agent rows keep this same order, and
+        run ids depend on the slot only, so stats, resume and naming match a serial run."""
+        slots = []
         for rep in range(k):
             for task in tasks:
                 pairs = [(arm, harness)]
@@ -1151,7 +1286,55 @@ class Loop:
                     if rep % 2:
                         pairs.reverse()  # alternate A/B order across reps
                 for a, hz in pairs:
-                    recs.append(self._run_one(stage, a, hz, task, rep))
+                    slots.append((a, hz, task, rep))
+        n = self._in_flight(len(slots))
+        if n <= 1:
+            return [self._run_one(stage, a, hz, task, rep) for a, hz, task, rep in slots]
+        return self._run_parallel(stage, slots, n)
+
+    def _run_parallel(self, stage, slots: list, n: int) -> list[dict]:
+        """Run ``slots`` on ``n`` threads. Each finished run is spooled at once (crash safety) and
+        committed (calls rows, runs.jsonl, resume index) by this thread in slot order. On the
+        first error no new slot starts; the slots already running finish and are committed (paid
+        runs are never dropped), then the error of the EARLIEST failing slot is raised, as the
+        serial loop would have raised it."""
+        stop = threading.Event()
+
+        def work(slot):
+            if stop.is_set():
+                return [], None, None, True
+            self._tls.buf = buf = []
+            try:
+                return buf, self._run_one(stage, *slot), None, False
+            except BaseException as exc:  # noqa: BLE001 - re-raised in slot order below
+                stop.set()
+                return buf, None, exc, False
+            finally:
+                self._tls.buf = None
+
+        if self.tracker:
+            self.tracker.event(
+                stage=stage, phase="parallel", status="running", n_slots=len(slots),
+                in_flight=n,
+            )
+        recs: list[dict] = []
+        first_exc: BaseException | None = None
+        with ThreadPoolExecutor(max_workers=n, thread_name_prefix=f"pdrl-{stage}") as ex:
+            futs = [ex.submit(work, slot) for slot in slots]
+            try:
+                for fut in futs:
+                    buf, rec, exc, skipped = fut.result()
+                    for r in buf:
+                        self._commit(r)
+                    if exc is not None and first_exc is None:
+                        first_exc = exc
+                    if rec is not None and first_exc is None:
+                        recs.append(rec)
+            except BaseException:  # e.g. KeyboardInterrupt: start nothing new, keep the spool
+                stop.set()
+                raise
+        if first_exc is not None:
+            raise first_exc
         return recs
 
     # ---- stages ----------------------------------------------------------
