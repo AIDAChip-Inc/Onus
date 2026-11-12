@@ -77,6 +77,27 @@ it is more specific.
 - **Floors** (full profiles): final tasks >= 10, k_final >= 3, k_ab >= 5, tolerance <= 0.2, at
   least one protected task.
 
+## Full method (config `full_method`)
+
+Everything above is the propose/dispose core, which every pinned config ran. A config with a
+`full_method` object adds the parts of the paper's method the core leaves out
+(`loop.full_loop`); without it none of this runs.
+
+| Piece | What it does | Module |
+|---|---|---|
+| Mining | Each seat returns issues: runs, severity, category, what happened, what a senior engineer expected, root cause, general fix. A finding needs two counted seats on the SAME issue (same category, a shared run, content overlap >= `same_issue_min_overlap`), or an outside seat's high-severity issue confirmed by the in-house seat on the named runs. Every jury file (core too) records each seat's answer status (`seat_health`: answered, answered_empty, answered_after_retry, reasoning_exhausted, unparseable, error). | `findings.py` |
+| Staging + synthesis | Each confirmed finding becomes a staged case (golden-set schema, `expert_status: pending`) and N synthesized variants of its task's family; each variant's reference is graded by the benchmark's own grader ($0) before use and dropped when it fails or copies the source task. Variants are the A/B check set; the original task stays for the final. Stored under `staged/`, never shown to the jury, the fixer or the agent outside their A/B runs. | `staging.py`, adapter `variants.py` |
+| Failing-then-passing | The fixer rejects a test that passes on the incumbent; the A/B re-checks it at acceptance. | `fixer.py`, `full_loop._ab_core` |
+| Calibration | Held-aside graded runs: each seat says pass/fail with the outcome hidden; catch rate and kept-pass rate with n and Wilson 95% CI; floors and minimum n fixed in the config. Only calibrated seats count. | `calibration.py` |
+| Controls | Nearest always-pass tasks (same category, then circuit family, then size), qualified by `k_base` base runs that all pass (SD <= `max_sd`). MOVED/HELD: pass/fail, any rep that passed on A and fails on B; scored, CI excludes 0 or abs(delta) > 2 x base SD. No non-inferiority margin; every control must be HELD. | `controls.py`, `fullstats.py` |
+| Clustered A/B | Variants of one finding are one cluster: the statistic is the mean over clusters, the bootstrap resamples clusters then tasks then runs, the sign-flip weights each pair by its cluster; `effective_n` = clusters. | `fullstats.py` |
+| A/A + sham-harm | The dispose step with candidate = incumbent (an accept is a false accept) and with a deliberately harmful instruction (detected = rejected and a control MOVED or the gain < 0). | `full_loop._null_checks` |
+| Stopping + breadth | Up to `max_candidates` per round from distinct confirmed findings; stop after two rounds with no new high-severity finding, or at `rounds`. | `full_loop` |
+| Per-kind metrics | Final and A/B results per task kind under each kind's own metric (SGAnalog: exact iso and structural F1; sizing score /100), never only a combined pass. | `kinds.py` |
+
+Split mode `functional` searches and finals ONE task (in-sample) and is stamped
+"FUNCTIONAL CHECK, no claim": a pipeline check of the full method, not an improvement claim.
+
 ## Followed-change measure
 
 Each candidate's `expected_behaviour` spec is matched against every run's raw transcript:

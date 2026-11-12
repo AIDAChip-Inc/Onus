@@ -348,6 +348,8 @@ def final_pairs(runs: list[dict]) -> dict[str, tuple[list[int], list[int]]]:
 
 
 def is_smoke(cfg: dict, n_tasks: int) -> bool:
+    if cfg.get("split_mode") == "functional":  # labelled FUNCTIONAL CHECK by the loop
+        return False
     return (
         bool(cfg.get("smoke"))
         or str(cfg.get("profile") or "").startswith("smoke")

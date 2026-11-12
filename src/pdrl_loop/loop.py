@@ -60,7 +60,9 @@ from pdrl_loop.cost import (
     load_prices,
     usd,
 )
+from pdrl_loop.findings import seat_health
 from pdrl_loop.fixer import FIXER_MODEL, make_fake_fixer, propose
+from pdrl_loop.full_loop import FUNCTIONAL_LABEL, FullMethodMixin
 from pdrl_loop.harness import Harness
 from pdrl_loop.infra import (
     INFRA_RETRIES,
@@ -510,6 +512,8 @@ SKIP_REASONS = {
     "no_failures": "no failed search run (infra errors excluded): nothing for the jury "
     "to explain, no jury call",
     "jury_quorum_failed": "fewer than 2 of the 3 jury seats answered, also after a retry",
+    "jury_uncalibrated": "fewer than 2 calibrated seats answered (full method: only calibrated "
+    "judges count) and no outside high-severity issue was confirmed in-house",
 }
 
 
@@ -631,7 +635,7 @@ def select_start_harness(ds, cfg: dict) -> dict:
     }
 
 
-class Loop:
+class Loop(FullMethodMixin):
     def __init__(self, ds, cfg: dict, tracker=None) -> None:
         self.ds, self.cfg = ds, cfg
         self.tracker = tracker
@@ -684,11 +688,19 @@ class Loop:
             )
 
             def responder(role, prompt):
-                return (
-                    fixer_reply(role, prompt)
-                    if role == "fixer"
-                    else fake_judge_reply(role, prompt)
-                )
+                from pdrl_loop import calibration, findings, staging
+
+                if role == "fixer":
+                    return fixer_reply(role, prompt)
+                if role.startswith("calib-"):
+                    return calibration.fake_reply(role, prompt)
+                if role.startswith("confirm-"):
+                    return findings.fake_confirm_reply(role, prompt)
+                if role.startswith("synth-"):
+                    return staging.fake_reply(role, prompt)
+                if "For each concrete issue that cost a failing run" in prompt:
+                    return findings.fake_reply(role, prompt)
+                return fake_judge_reply(role, prompt)
 
             self.llm = FakeLLM(self.guard, responder, tracker=tracker)
         else:
@@ -700,6 +712,8 @@ class Loop:
             )
         self.parallel = self._resolve_parallel()
         self.grade_slots = self._resolve_grade_slots()
+        if self.fm:
+            self._fm_restore_variants()
         if tracker:
             tracker.update_manifest(
                 parallel=self.parallel,
@@ -1073,6 +1087,11 @@ class Loop:
                 in set((sp.get("search") or []) + (sp.get("val") or []))
                 | set(sp.get("protected") or [])
             )
+            and not (  # a functional full-method run searches its one final task (no claim)
+                self.cfg.get("split_mode") == "functional"
+                and self.fm
+                and task in set(sp.get("search") or [])
+            )
         ):  # the held-out test split is run in the final stage only (smoke: pipeline check)
             raise Halt(
                 f"{stage}: test task {task} outside the final stage (refused)",
@@ -1429,6 +1448,11 @@ class Loop:
             return
         if c.get("split_mode") == "held_out":
             self._split_held_out(pool, src, excl)
+            return
+        if c.get("split_mode") == "functional":
+            if not self.fm:
+                raise Halt("split mode functional needs full_method", error_class="SplitMismatch")
+            self._split_functional(pool, src, excl)
             return
         req = {
             "search": c["n_search"],
@@ -2329,6 +2353,8 @@ class Loop:
             return
         if not c["search_from_h0_fails"]:
             recs = self._run_set("h0", "H0", h0, split["search"], c["k_search"])
+            if self.fm:  # held-aside calibration runs + control qualification runs
+                self._fm_h0_extras(h0)
             self._mark("h0", h0_search_pass=[r["passed"] for r in recs])
             return
         failed, screened = [], []
@@ -2421,6 +2447,8 @@ class Loop:
         ``no_failures`` - the search runs (infra errors excluded) have no failure, so there is
         nothing to explain and no judge is called; ``jury_quorum_failed`` - fewer than 2 of the
         3 seats answered, also after one retry of the silent seats."""
+        if self._findings_mode():  # full method: RLNVR mining + staging (full_loop.py)
+            return self._jury_findings(recs, tag)
         jdir = self.out / "jury" / tag if tag else self.out / "jury"
         jpath = self.out / (f"jury_{tag}.json" if tag else "jury.json")
         n_all = len(recs)
@@ -2533,6 +2561,7 @@ class Loop:
                 "transcripts_stripped": True,
                 "prompt_chars": len(prompt),
                 "prompt_sha256": sha256_obj(prompt),
+                "seat_health": seat_health(verdicts),
                 "verdicts": verdicts,
                 "agreement": ag,
             },
@@ -2573,6 +2602,7 @@ class Loop:
                     "cand": 1,
                     "category": agreed.get("category"),
                     "incumbent_sha": self.h("incumbent").sha,
+                    **({"finding": agreed} if self._findings_mode() else {}),
                 }
             )
             self.state["n_cands"] = 1
@@ -2582,6 +2612,8 @@ class Loop:
         """Agent runs one A/B costs: both arms on val (+ protected tasks outside val) at k_ab,
         plus the H0 protect runs of the protected-split modes."""
         c, split = self.cfg, self.state.get("split") or {}
+        if self.fm:
+            return self._fm_ab_runs()
         val = list(split.get("val") or [])
         if c.get("protected_mode") == "control":
             return 2 * (len(val) + len(self._protected_extra())) * int(c["k_ab"])
@@ -2708,7 +2740,15 @@ class Loop:
             note=note,
             # what the agent really ran in the failing runs: the spec targets its idioms
             excerpts=tool_excerpts(round_recs, self.terms),
+            **(
+                {"require_discriminating": True}
+                if self.fm and self._fmv("require_failing_then_passing", default=True)
+                else {}
+            ),
         )
+        if self.fm and res.get("candidate") and res.get("unit_test") is not None:
+            self.state.setdefault("unit_tests", {})[res["candidate_sha"]] = res["unit_test"]
+            self._save_state()
         if res.get("candidate") and res.get("expected_behaviour"):
             self.state.setdefault("behaviour_specs", {})[res["candidate_sha"]] = res[
                 "expected_behaviour"
@@ -2947,6 +2987,15 @@ class Loop:
 
     def _criteria(self) -> dict:
         c = self.cfg
+        if self.fm:
+            from pdrl_loop.fullstats import full_criteria
+
+            return full_criteria(
+                c["alpha"],
+                c["n_boot"],
+                c["seed"],
+                controls={"tasks": self.state.get("controls"), "expert_status": "pending"},
+            )
         pmode = c.get("protected_mode", "wilson")
         return criteria(
             c["alpha"],
@@ -3009,6 +3058,7 @@ class Loop:
                 "dispose",
                 rep_path,
                 category=(self.state.get("agreed") or {}).get("category"),
+                finding_id=(self.state.get("agreed") or {}).get("finding_id"),
             )
             self._note_category(
                 "dispose", (self.state.get("agreed") or {}).get("category")
@@ -3019,6 +3069,8 @@ class Loop:
             self._save_state()
         if self._multi():
             self._more_rounds()
+        if self.fm:
+            self._null_checks()
         self._mark("dispose")
 
     def _accept_if(self, dec: dict, cand_path: str, rnd: int, idx: int, rep_path):
@@ -3043,7 +3095,12 @@ class Loop:
         self._save_state()
 
     def _ab(
-        self, cand: Harness, stage: str, rep_path: Path, category: str | None = None
+        self,
+        cand: Harness,
+        stage: str,
+        rep_path: Path,
+        category: str | None = None,
+        finding_id: str | None = None,
     ) -> dict:
         """Paired A/B of ``cand`` (arm B) against the CURRENT incumbent (arm A, fresh control
         runs under this stage name) on val, under the pre-registered rule written to
@@ -3051,6 +3108,8 @@ class Loop:
         (modes wilson / all_pass), or (mode control) the val tasks the incumbent passes in at
         least protected_min_passes of its k_ab control runs. A budget stop mid-A/B records a
         rejected decision with the reason and re-raises."""
+        if self.fm:  # clustered variants + nearby controls (full_loop._ab_full)
+            return self._ab_full(cand, stage, rep_path, finding_id, category)
         c = self.cfg
         pmode = c.get("protected_mode", "wilson")
         crit = self._criteria()
@@ -3270,6 +3329,7 @@ class Loop:
                 {
                     "cand": 1,
                     "category": (self.state.get("agreed") or {}).get("category"),
+                    "finding_id": (self.state.get("agreed") or {}).get("finding_id"),
                     "name": Harness(Path(self.state["candidate"])).name
                     if self.state.get("candidate")
                     else "H1",
@@ -3322,6 +3382,8 @@ class Loop:
         """The next agreed finding class not used in this round (``used``) and not yet tried
         on the current incumbent in an earlier round, except the class of an ignored
         candidate (``_retry_class``), which is retried once with the fixer note."""
+        if self._findings_mode():
+            return self._untried_findings(findings, used)
         sha = self.h("incumbent").sha
         tried = {
             (t.get("category"), t.get("incumbent_sha"))
@@ -3354,7 +3416,12 @@ class Loop:
                     return
                 finding = self._untried(
                     rec.get("agreed_findings") or [],
-                    {x.get("category") for x in rec["cands"]},
+                    {
+                        (x.get("finding_id") or x.get("category"))
+                        if self._findings_mode()
+                        else x.get("category")
+                        for x in rec["cands"]
+                    },
                 )
                 if finding is None:
                     rec.setdefault(
@@ -3373,6 +3440,7 @@ class Loop:
                 cr = {
                     "cand": len(rec["cands"]) + 1,
                     "category": finding.get("category"),
+                    "finding_id": finding.get("finding_id"),
                     "finding": finding,
                     "name": f"H{n}",
                     "incumbent_sha": self.h("incumbent").sha,
@@ -3385,6 +3453,7 @@ class Loop:
                         "cand": cr["cand"],
                         "category": cr["category"],
                         "incumbent_sha": cr["incumbent_sha"],
+                        **({"finding": finding} if self._findings_mode() else {}),
                     }
                 )
                 self._save_state()
@@ -3401,6 +3470,7 @@ class Loop:
                     f"dispose_{tag}",
                     rep_path,
                     category=cr.get("category"),
+                    finding_id=cr.get("finding_id"),
                 )
                 self._note_category(f"dispose_{tag}", cr.get("category"))
                 cr["ab"] = str(rep_path)
@@ -3431,6 +3501,14 @@ class Loop:
         for r in range(1, n_rounds + 1):
             if self.state.get("search_stop") and len(log) < r:
                 break  # the incumbent failed no search run: later rounds have nothing to fix
+            if self.fm and len(log) < r and self._stop_rule_hit(r):
+                self.state["search_stop"] = {
+                    "reason": "no_new_high_two_rounds",
+                    "round": r,
+                    "note": "two consecutive rounds with no new high-severity finding",
+                }
+                self._save_state()
+                break
             if len(log) < r:
                 log.append(
                     {
@@ -3449,7 +3527,9 @@ class Loop:
                     f"round {r}: search + jury + one A/B",
                     len(self.state["split"]["search"]) * int(c["k_search"])
                     + self._ab_runs_planned(),
-                    n_llm=1,  # the fixer; the jury below is priced per seat
+                    # the fixer; the jury below is priced per seat; the full method adds its
+                    # confirm and synthesis calls (full_loop._fm_round_llm)
+                    n_llm=1 + (self._fm_round_llm() if self.fm else 0),
                     jury_usd=self._jury_usd(),
                 )
                 inc = self.h("incumbent")
@@ -3581,9 +3661,22 @@ class Loop:
             kind=getattr(self.ds, "kind", None),
         )
         res["calls_sum"] = sum_calls(self.out / "calls.jsonl")
+        extra_md = ""
+        if self.fm:
+            from pdrl_loop.kinds import by_kind_arms
+
+            fin = [r for r in read_jsonl(self.runs_path) if r.get("stage") == "final"]
+            cat_of = self.ds.category if hasattr(self.ds, "category") else (lambda t: None)
+            res["final_by_kind"] = by_kind_arms(fin, ("H0", "current"), cat_of, dataset=self.ds.name)
+        if self.cfg.get("split_mode") == "functional":
+            res["label"], res["in_sample"] = FUNCTIONAL_LABEL, True
+        if self.fm:
+            res["full_method"] = self._full_report()
+            write_json(self.out / "full_method.json", res["full_method"])
+            extra_md = self._full_md(res["full_method"], res.get("final_by_kind"))
         write_json(self.out / "final_results.json", res)
         (self.out / "results.md").write_text(
-            run_md(res, self.tracker.run_id if self.tracker else None)
+            run_md(res, self.tracker.run_id if self.tracker else None) + extra_md
         )
         if self.tracker:
             f = res["final"]

@@ -49,6 +49,7 @@ from pdrl_bench.ext_common.env import (
     pdk_root,
 )
 from pdrl_bench.sganalog import rubric
+from pdrl_bench.sganalog.variants import VariantMixin
 
 UPSTREAM_URL = "https://github.com/Li-Yueting/SGAnalog"
 PINNED_COMMIT = "ebd7e694b79cbe8475c42bd41cf4620c5d537a0f"
@@ -96,7 +97,7 @@ def _read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-class SGAnalogAdapter(ExtBenchmarkAdapter):
+class SGAnalogAdapter(VariantMixin, ExtBenchmarkAdapter):
     name = "sganalog"
     agent_type = "ACustom"
     upstream_url = UPSTREAM_URL
@@ -194,6 +195,10 @@ class SGAnalogAdapter(ExtBenchmarkAdapter):
             tasks.sort(key=lambda x: order.get(x.ref, order.get(x.ref.removesuffix("_blind"), 1 << 30)))
         limit = slice_spec.get("limit")
         return tasks[:limit] if limit else tasks
+
+    def transcription_prompt(self) -> str:
+        """The full transcription task prompt (every transcription task's, unchanged)."""
+        return _TRANSCRIPTION_HEAD + self._prompt_v1() + _TRANSCRIPTION_TAIL
 
     def _prompt_v1(self) -> str:
         """Upstream PROMPT_V1, read from the pinned ``scripts/vlm_eval.py`` source

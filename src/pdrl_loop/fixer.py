@@ -145,8 +145,11 @@ def propose(
     require_behaviour: bool = False,
     note: str | None = None,
     excerpts: list[str] | None = None,
+    require_discriminating: bool = False,
 ) -> dict:
-    """``note``: the previous round's A/B note (behaviour.ignored_note), shown on every
+    """``require_discriminating`` (full method): the failing-then-passing rule, a candidate
+    whose unit test does not FAIL on the incumbent is rejected and the fixer asked again (the
+    loop re-checks it at acceptance). ``note``: the previous round's A/B note (behaviour.ignored_note), shown on every
     attempt; ``require_behaviour``: a reply without an expected_behaviour spec is rejected;
     ``excerpts``: the agent's own tool calls in the failing runs (behaviour.tool_excerpts),
     shown so the spec targets the idioms the agent really uses."""
@@ -246,6 +249,15 @@ def propose(
                 feedback = f"\nYOUR PREVIOUS UNIT TEST FAILED ON YOUR OWN EDIT: {ut_c}. Fix the edit or the test.\n"
                 history.append(rec)
                 continue
+            if require_discriminating and ut_i["passed"]:
+                rec["rejected"] = "unit test does not fail on the incumbent (failing-then-passing rule)"
+                feedback = (
+                    "\nYOUR PREVIOUS UNIT TEST ALSO PASSES ON THE CURRENT HARNESS, so it does not show "
+                    "your change is in place. Write a test that FAILS on the current harness and "
+                    "PASSES with your edit.\n"
+                )
+                history.append(rec)
+                continue
             final = Path(out_dir) / "harness" / cand_name
             if final.exists():
                 import shutil
@@ -262,6 +274,8 @@ def propose(
                 "candidate_sha": Harness(final).sha,
                 "diff": diff,
                 "expected_behaviour": spec,
+                "unit_test": test,
+                "discriminating": rec["discriminating"],
                 "fixer_note": note,
                 "attempts": history,
             }

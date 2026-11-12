@@ -144,13 +144,17 @@ def call_judges(
     effort: str = "high",
     max_tokens_seat: dict | None = None,
     answer_now_retry: bool = True,
+    parse=None,
 ) -> dict:
     """One call per seat at its own output cap (``seat_max_tokens``). A seat whose reply has
     no parseable answer (empty, or the allowance spent on reasoning) is asked ONCE more with
     the prompt plus ``ANSWER_NOW`` (``retried_empty``; the first reply's cost and tokens are
     kept in ``first_attempt``). Still unparseable: the seat is a missing vote, and the 2-of-3
     quorum applies as before. ``answer_now_retry`` False (the loop's quorum retry of a seat
-    that errored): one call only, so no seat is ever called more than twice per jury."""
+    that errored): one call only, so no seat is ever called more than twice per jury.
+    ``parse``: the reply parser (default: the taxonomy findings of this module; the full
+    method's mining passes findings.parse_findings)."""
+    parse = parse or _parse_findings
     out = {}
     for j in judges:
         mt = seat_max_tokens(j, max_tokens, max_tokens_seat)
@@ -170,7 +174,7 @@ def call_judges(
             continue
         first, first_text = None, None
         try:
-            findings, err = _parse_findings(r.text), None
+            findings, err = parse(r.text), None
         except ValueError as exc:
             findings, err = [], f"unparseable reply: {exc}"
         if err and answer_now_retry:
@@ -214,7 +218,7 @@ def call_judges(
                 continue
             r = r2
             try:
-                findings, err = _parse_findings(r.text), None
+                findings, err = parse(r.text), None
             except ValueError as exc:
                 findings, err = (
                     [],
