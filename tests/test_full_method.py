@@ -468,6 +468,23 @@ def test_full_method_resume_reregisters_variants(tmp_path):
     assert lp2.state["done"] == lp.state["done"]
 
 
+def test_staging_is_bounded_per_jury(tmp_path):
+    """Two confirmed findings, max_findings 1: only the first is synthesized (the round
+    pre-check's synthesis allowance is a real bound)."""
+    fm = json.loads(json.dumps(FM))
+    fm["staging"]["max_findings"] = 1
+    out = tmp_path / "run"
+    cfg = _cfg(out, split_mode="functional", search_from_h0_fails=False, k_search=2, k_ab=3, k_final=2,
+               rounds=1, max_candidates=2, fixer_attempts=3, n_boot=200, prior_h0={"by_task": BY_TASK},
+               full_method=fm)
+    lp = Loop(_FullStub(), cfg)
+    assert lp.run()["status"] == "complete"
+    st = lp.state["staged"]
+    assert len(st) == 2 and sum(1 for r in st.values() if r["variants"]) == 1
+    assert any("not synthesized" in str(r["no_fixture"]) for r in st.values())
+    assert sum(1 for c in lp.llm.calls if c["role"].startswith("synth-")) == 2  # one finding, <= 2 calls
+
+
 def test_uncalibrated_seats_leave_no_finding(tmp_path):
     fm = json.loads(json.dumps(FM))
     fm["calibration"]["catch_floor"] = 1.01  # no seat can pass: nothing counts
@@ -616,9 +633,9 @@ def test_cli_refuses_full_method_with_an_h0_screened_search(tmp_path, capsys):
 
 def test_dry_run_refuses_a_task_that_is_not_oracle_valid(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "nothing"))
-    with pytest.raises(SystemExit, match="not oracle-valid"):
-        _plan(tmp_path, monkeypatch, capsys, "--full-method",
-              json.dumps({**json.loads(json.dumps(FM)), "task": "vlm999"}))
+    rc, io = _plan(tmp_path, monkeypatch, capsys, "--full-method",
+                   json.dumps({**json.loads(json.dumps(FM)), "task": "vlm999"}))
+    assert rc == 2 and "refused: functional task 'vlm999' is not oracle-valid" in io.err
 
 
 def test_core_sganalog_results_gain_no_per_kind_block(tmp_path):

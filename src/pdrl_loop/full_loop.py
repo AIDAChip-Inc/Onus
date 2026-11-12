@@ -393,10 +393,20 @@ class FullMethodMixin:
         staged = self.state.setdefault("staged", {})
         run_ids = [r["run_id"] for r in recs]
         task = (self.state.get("split") or {}).get("search", [None])[0]
+        # at most max_findings NEW findings are synthesized per jury (default max_candidates: the
+        # candidates a round can try), so the round pre-check's synthesis allowance is a bound
+        cap = int(self._fmv("staging", "max_findings", default=int(self.cfg.get("max_candidates") or 1)))
+        n_new = 0
         for f in ag["confirmed"]:
             fid = f["finding_id"]
             if fid in staged:
                 continue
+            if n_new >= cap:
+                staged[fid] = {"case": staging.staged_case(self.ds.name, f, task, [], None), "variants": [],
+                               "dropped": [], "no_fixture": f"not synthesized: over the {cap} new finding(s) "
+                               "staged per jury", "finding": fnd.to_fixer_finding(f)}
+                continue
+            n_new += 1
             fam = self.ds.variant_family(task) if hasattr(self.ds, "variant_family") else None
             case = staging.staged_case(self.ds.name, f, task, [run_ids[i - 1] for i in f["runs"]], fam)
             if self._fmv("staging", "enabled", default=True) and hasattr(self.ds, "materialize_variant"):
@@ -469,7 +479,7 @@ class FullMethodMixin:
     def _fm_round_llm(self) -> int:
         """Model calls a full-method round makes beyond the fixer and the jury: in-house
         confirms and variant synthesis for up to max_candidates new findings."""
-        m = int(self.cfg.get("max_candidates") or 1)
+        m = int(self._fmv("staging", "max_findings", default=int(self.cfg.get("max_candidates") or 1)))
         return int(self._fmv("confirm_max", default=2)) + m * int(self._fmv("staging", "max_calls", default=2))
 
     def _fm_ab_runs(self) -> int:

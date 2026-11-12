@@ -54,7 +54,7 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
     cal = fm_get(cfg, "calibration", "tasks", default=[]) or []
     note = None
     if task not in ids:  # the launch gate: a task that is not oracle-valid refuses here
-        raise SystemExit(f"refused: functional task {task!r} is not oracle-valid ({src.get('source')})")
+        raise PlanRefused(f"functional task {task!r} is not oracle-valid ({src.get('source')})")
     try:
         feats = ds if hasattr(ds, "control_features") else _UpstreamFeatures(a.adapter)
     except (OSError, ValueError) as exc:  # no upstream checkout on this host: counts only
@@ -123,8 +123,16 @@ def print_plan(pl: dict) -> None:
     w(f"  cap ${pl['cap_usd']}: fits {pl['fits_cap']}\n")
 
 
+class PlanRefused(ValueError):
+    """The plan refuses the run (the CLI prints ``refused: ...`` and exits 2, as every refusal)."""
+
+
 def dry_run_full(a, cfg: dict, ds, ids, src, *, lo, hi, call, work: Path) -> int:
-    pl = functional_plan(a, cfg, ds, ids, src, lo=lo, hi=hi, call=call)
+    try:
+        pl = functional_plan(a, cfg, ds, ids, src, lo=lo, hi=hi, call=call)
+    except PlanRefused as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
     print_plan(pl)
     out = Path(work) / "plan.json"
     out.parent.mkdir(parents=True, exist_ok=True)
