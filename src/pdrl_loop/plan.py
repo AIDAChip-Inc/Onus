@@ -417,6 +417,10 @@ def dry_run(a, cfg: dict, pool: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - unpriced model: shown, the real run fails closed
         overshoot = f"<unpriced: {type(exc).__name__}: {exc}>"
     call = overshoot if isinstance(overshoot, float) else 0.0
+    if cfg.get("full_method"):  # the full method's own plan (plan_full.py)
+        from pdrl_loop.plan_full import dry_run_full
+
+        return dry_run_full(a, cfg, ds, ids, src, lo=lo, hi=hi, call=call, work=work)
     reserve = final_reserve_usd(cfg, call)
     for row in est.values():
         row["cap_needed_low"] = cap_needed_usd(

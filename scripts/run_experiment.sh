@@ -11,6 +11,8 @@
 #                    smoke   small end-to-end loop (config smoke_v2)
 #                    full    full PD-RL run, not pre-registered (config full_claude)
 #                    paper   pre-registered run (config paper_<benchmark>_claude; must pin a prereg)
+#                    functional  the full PD-RL method on ONE task (config
+#                            functional_<benchmark>_one; must pin a prereg; no paper claim)
 #
 #   --cap USD        hard model-spend cap (required for paid kinds; never defaulted)
 #   --yes-spend      required for paid kinds: you accept spending up to --cap on model APIs
@@ -65,7 +67,7 @@ esac
 MODEL_ARGS=()
 PLAN=0
 if [[ "$KIND" == plan ]]; then
-  case "$FOR" in screen|smoke|full|paper) ;; *) die "--for must be screen, smoke, full or paper" ;; esac
+  case "$FOR" in screen|smoke|full|paper|functional) ;; *) die "--for must be screen, smoke, full, paper or functional" ;; esac
   PLAN=1; KIND="$FOR"
 fi
 case "$KIND" in
@@ -76,7 +78,8 @@ case "$KIND" in
     else MODEL_ARGS=(--model claude-opus-5-5 --effort high); fi ;;
   full) PAID=1; CONFIG=full_claude; HOURS=36 ;;
   paper) PAID=1; CONFIG="paper_${BENCH}_claude"; HOURS=36 ;;
-  *) die "unknown kind $KIND (plan verify screen smoke full paper)" ;;
+  functional) PAID=1; CONFIG="functional_${BENCH}_one"; HOURS=12 ;;
+  *) die "unknown kind $KIND (plan verify screen smoke full paper functional)" ;;
 esac
 [[ $PLAN -eq 1 ]] && PAID=0
 
@@ -88,9 +91,9 @@ if [[ $PAID -eq 1 ]]; then
   awk "BEGIN{exit !($CAP > 0)}" || die "refused: --cap must be > 0 for a paid run"
   [[ $YES -eq 1 ]] || die "refused: $KIND spends up to \$$CAP on model APIs plus VM time; add --yes-spend"
 fi
-if [[ "$KIND" == paper && $PLAN -eq 0 ]]; then
+if [[ ( "$KIND" == paper || "$KIND" == functional ) && $PLAN -eq 0 ]]; then
   CFG_FILE="$ROOT/src/pdrl_loop/configs/$CONFIG.json"
-  [[ -f "$CFG_FILE" ]] || die "no paper config for $BENCH ($CFG_FILE)"
+  [[ -f "$CFG_FILE" ]] || die "no $KIND config for $BENCH ($CFG_FILE)"
   grep -q '"prereg_sha256"' "$CFG_FILE" \
     || die "refused: $CONFIG pins no pre-registration (prereg_path + prereg_sha256); finish and pin its prereg first"
 fi

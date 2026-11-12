@@ -1,0 +1,431 @@
+{
+  "_note": "FUNCTIONAL CHECK, not a paper claim (prereg/functional_sganalog_one.md, sha256 below). The FULL PD-RL method (loop.full_loop) on ONE SGAnalog task, plain Claude (bare caged claude -p, text harness): vlm043 is searched and finaled (in-sample, stamped FUNCTIONAL CHECK); calibration tasks are held aside; RLNVR mining (same-issue 2-of-3 + outside-high confirmed in-house, calibrated seats only); every confirmed finding staged with 4 synthesized variants validated by the SGAnalog grader at $0 (A/B check set, clustered by finding); nearby always-pass amplifier transcription tasks as controls (3 base runs each, MOVED/HELD); failing-then-passing test enforced and re-checked at acceptance; up to 2 candidates per round, 2 rounds or two rounds without a new high; A/A and sham-harm through the same dispose step; final H0 vs H-PD on vlm043 at k_final 5.",
+  "_budget": "dry run (bash scripts/run_experiment.sh sganalog plan --for functional): runs per stage, spend, cap and wall time. Prior screen: vlm043 $0.054 per try, SGAnalog mean $0.082, max $0.372.",
+  "profile": "functional-v1",
+  "agent": "bare",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "seed": 20261112,
+  "split_mode": "functional",
+  "sizes": "1/1/1",
+  "full_pool": true,
+  "stratify": false,
+  "search_from_h0_fails": false,
+  "n_protected": 0,
+  "k_protect": 0,
+  "k_search": 4,
+  "rounds": 2,
+  "max_candidates": 2,
+  "k_ab": 3,
+  "k_final": 5,
+  "tolerance": 0.0,
+  "alpha": 0.05,
+  "n_boot": 2000,
+  "ci_level": 0.95,
+  "require_behaviour_spec": true,
+  "fixer_ignored_note": true,
+  "fixer_attempts": 3,
+  "timeout_s": 1800,
+  "run_ceiling_usd": 0.75,
+  "final_reserve_run_usd": 0.47,
+  "est_run_usd": 0.08,
+  "est_run_usd_range": "0.08,0.15",
+  "est_llm_usd": 0.6,
+  "parallel": 16,
+  "prior_h0": {
+    "ext:sganalog": {
+      "note": "the 2026-11-11 screen sganalog-12-e34d752 (bare claude -p, claude-opus-5-5, effort high, --screen-only k=2, 81 tasks; sz008/sz009 excluded): per-task H0 tries and passes, no infra errors",
+      "slug": "sganalog",
+      "model": "claude-opus-5-5",
+      "only_runs": [
+        "sganalog-12-e34d752"
+      ],
+      "identity": {
+        "agent": "bare",
+        "driver": "ext-bench-bare-claude-p",
+        "start": "open-start-eda"
+      },
+      "by_task": {
+        "sz000": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz001": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz002": {
+          "n": 2,
+          "passes": 0
+        },
+        "sz003": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz004": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz005": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz006": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz007": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz010": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz011": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz012": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz013": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz014": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz015": {
+          "n": 2,
+          "passes": 2
+        },
+        "sz016": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm000": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm001": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm002": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm003": {
+          "n": 2,
+          "passes": 1
+        },
+        "vlm004": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm005": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm006": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm007": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm008": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm009": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm010": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm011": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm012": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm013": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm014": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm015": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm016": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm017": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm018": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm019": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm020": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm021": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm022": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm023": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm024": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm025": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm026": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm027": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm028": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm029": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm030": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm031": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm032": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm033": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm034": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm035": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm036": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm037": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm038": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm039": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm040": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm041": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm042": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm043": {
+          "n": 2,
+          "passes": 1
+        },
+        "vlm044": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm045": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm046": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm047": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm048": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm049": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm050": {
+          "n": 2,
+          "passes": 1
+        },
+        "vlm051": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm052": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm053": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm054": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm055": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm056": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm057": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm058": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm059": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm060": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm061": {
+          "n": 2,
+          "passes": 2
+        },
+        "vlm062": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm063": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm064": {
+          "n": 2,
+          "passes": 0
+        },
+        "vlm065": {
+          "n": 2,
+          "passes": 0
+        }
+      }
+    }
+  },
+  "full_method": {
+    "task": "vlm043",
+    "jury_mode": "findings",
+    "same_issue_min_overlap": 0.1,
+    "confirm_max": 2,
+    "require_failing_then_passing": true,
+    "calibration": {
+      "enabled": true,
+      "tasks": [
+        "vlm019",
+        "vlm020",
+        "vlm031",
+        "vlm033",
+        "vlm046",
+        "vlm055",
+        "vlm001",
+        "vlm004",
+        "vlm013",
+        "vlm022",
+        "vlm029"
+      ],
+      "k": 1,
+      "batch": 4,
+      "catch_floor": 0.6,
+      "kept_pass_floor": 0.6,
+      "min_fail": 4,
+      "min_pass": 4
+    },
+    "staging": {
+      "enabled": true,
+      "n_variants": 4,
+      "max_calls": 2
+    },
+    "controls": {
+      "n": 3,
+      "n_candidates": 5,
+      "k_base": 3,
+      "max_sd": 0.1,
+      "kind_by_category": {
+        "transcription": "pass_fail",
+        "sizing": "scored"
+      }
+    },
+    "null_checks": {
+      "aa": 1,
+      "sham": 1,
+      "max_check_tasks": 4
+    },
+    "stopping": {
+      "rule": "two_rounds_no_new_high"
+    },
+    "est_run_min_range": "2,5"
+  },
+  "prereg_path": "prereg/functional_sganalog_one.md",
+  "prereg_sha256": "e667cbc490bad46a7961b38d2f4e89c48f145c65ae25eed6fe63243a84c11f5a"
+}

@@ -395,7 +395,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument(
         "--split-mode",
-        choices=("default", "screen", "smoke", "prior", "full_benchmark", "held_out"),
+        choices=("default", "screen", "smoke", "prior", "full_benchmark", "held_out", "functional"),
         default="default",
         help="screen: test drawn first; every other eligible task screened by H0 at --screen-k; "
         "headroom tasks (pass rate < 1) -> val/search, saturated ones -> protected only. "
@@ -405,6 +405,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument(
         "--screen-k", type=int, default=2, help="H0 runs per task in split mode screen"
+    )
+    r.add_argument(
+        "--full-method",
+        type=_json_obj,
+        default=None,
+        help="the full PD-RL method (loop.full_loop): a JSON object (config key full_method) "
+        "with task, jury_mode, calibration, staging, controls, null_checks, stopping, ...; "
+        "absent = the propose/dispose core every pinned config registered",
     )
     r.add_argument(
         "--held-out-test",
@@ -736,7 +744,22 @@ def load_config(name: str, valid: set[str], adapter: str | None = None) -> dict:
     bad = sorted(set(cfg) - valid)
     if bad:
         raise SystemExit(f"--config {name!r}: unknown option(s) {bad}")
-    return {k: per_adapter(k, v, adapter) for k, v in cfg.items()}
+    return {
+        k: v
+        if k in OBJECT_OPTIONS and not _per_adapter_shaped(v)
+        else per_adapter(k, v, adapter)
+        for k, v in cfg.items()
+    }
+
+
+#: Options whose value is itself a JSON object (not a per-adapter map unless keyed by adapter).
+OBJECT_OPTIONS = ("full_method",)
+
+
+def _per_adapter_shaped(v) -> bool:
+    return isinstance(v, dict) and any(
+        k in ("ext", "tb", "default") or str(k).startswith(("ext:", "tb:")) for k in v
+    )
 
 
 #: Files of a halted run NOT copied by --seed-from (identity, results and sync records of the
@@ -1032,6 +1055,35 @@ def _file_sha(p: Path) -> str:
 def _dry_pool(a) -> list[str] | None:
     if a.task_pool:
         return [x for x in a.task_pool.split(",") if x]
+    return None
+
+
+def _json_obj(v):
+    """--full-method: a JSON object (a config passes the dict itself)."""
+    if isinstance(v, dict):
+        return v
+    d = json.loads(v)
+    if not isinstance(d, dict):
+        raise ValueError("--full-method must be a JSON object")
+    return d
+
+
+def full_method_refusal(a) -> str | None:
+    """A functional split needs the full method with a task, a prior H0 record and no other
+    protected rule; the full method itself is refused with a TB adapter or a product agent
+    (variants and controls are benchmark-adapter features of the bare text harness)."""
+    fm = a.full_method
+    if a.split_mode == "functional" and not (isinstance(fm, dict) and fm.get("task")):
+        return "split mode functional needs --full-method with a 'task'"
+    if fm is None:
+        return None
+    if a.adapter.split(":", 1)[0] != "ext":
+        return "--full-method needs an ext:<benchmark> adapter"
+    if (a.agent or "bare") != "bare":
+        return "--full-method runs the bare text harness only"
+    if fm.get("jury_mode", "findings") != "findings":
+        return (f"full_method.jury_mode {fm.get('jury_mode')!r}: the full method mines RLNVR "
+                "findings (its A/B check set is their staged variants); only 'findings'")
     return None
 
 
@@ -1339,7 +1391,18 @@ def cmd_run(a) -> int:
         "expect_pool": _pool_list(a.expect_pool),
         "allow_unpowered": a.allow_unpowered,
         "held_out_test": a.held_out_test,
+        "full_method": a.full_method,
     }
+    fm_refused = full_method_refusal(a)
+    if fm_refused:
+        print(f"refused: {fm_refused}", file=sys.stderr)
+        return 2
+    if a.split_mode == "functional":
+        try:
+            cfg["prior_h0"] = load_prior_h0(a.prior_h0, agent=a.agent, model=a.model, tb=is_tb)
+        except ValueError as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 2
     prior_modes = ("prior", "full_benchmark", "held_out")
     if a.split_mode in prior_modes or a.protected_mode in prior_modes:
         err = None

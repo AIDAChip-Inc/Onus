@@ -351,6 +351,40 @@ class ExtDataset:
         g = self.grade(ref, wd, self.ad.oracle_answer(t))
         return {"task": ref, "passed": bool(g.passed and not g.error), "error": g.error}
 
+    # ---- full method (loop.full_loop): controls + synthesized variants -----------------------
+    def control_features(self, ref: str) -> dict:
+        f = getattr(self.ad, "control_features", None)
+        t = self._tasks.get(ref)
+        if callable(f) and t is not None:
+            return f(t)
+        return {"category": self.category(ref), "family": None, "size": None}
+
+    def variant_family(self, ref: str) -> dict | None:
+        f = getattr(self.ad, "variant_family", None)
+        return f(self._tasks[ref]) if callable(f) and ref in self._tasks else None
+
+    def variant_spec_help(self, ref: str) -> str:
+        return self.ad.variant_spec_help(self._tasks[ref])
+
+    def materialize_variant(self, src_ref: str, spec: dict, root: Path, vid: str) -> dict:
+        """A synthesizer's variant spec -> a registered task (the caller oracle-checks it)."""
+        res = self.ad.materialize_variant(self._tasks[src_ref], spec, Path(root), vid)
+        if not res.get("ok"):
+            return {"ok": False, "why": res.get("why")}
+        self._tasks[res["task"].ref] = res["task"]
+        return {"ok": True, **res["record"]}
+
+    def register_variant(self, rec: dict) -> None:
+        """Resume: a validated variant recorded in the run state."""
+        t = self.ad.variant_task(rec)
+        self._tasks[t.ref] = t
+
+    def unregister_variant(self, ref: str) -> None:
+        self._tasks.pop(ref, None)
+
+    def variant_distinct(self, src_ref: str, ref: str) -> dict:
+        return self.ad.variant_distinct(self._tasks[src_ref], self._tasks[ref])
+
     def oracle_pool(
         self,
         *,

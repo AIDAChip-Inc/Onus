@@ -209,6 +209,14 @@ $EXT_BENCH_PYTHON -m pytest src/pdrl_bench/sganalog/tests -p no:cacheprovider
 
 The grader venv needs **networkx**, which the upstream comparator requires. It was installed into `$EXT_BENCH_PYTHON` with `uv pip install networkx` (3.7).
 
+## PD-RL full method: controls and synthesized variants
+
+`variants.py` (mixed into the adapter) serves the full method (`docs/protocol.md`, "Full method"):
+
+- **Control features.** Category (transcription or sizing), circuit family (`FAMILY_RULES` on the design repo and schematic path; sizing: upstream's `klass`) and size (devices), so negative controls are chosen near the change.
+- **Transcription variants.** The synthesizer gets an abstract family descriptor (family, tier, device count, a coarse device-type histogram, PDK models), never the source task's netlist. Its netlist is the variant's reference answer; `render.py` draws the schematic from it (grader venv, matplotlib, `_grader.py render`), labelling every device pin with its net (label-pin style, upstream's colours); the prompt is the unchanged transcription prompt. The reference is graded by upstream's comparator before use ($0 oracle), and a variant isomorphic to, or within structural F1 0.9 of, the source task's ground truth is dropped.
+- **Limits.** A rendered variant uses net labels where upstream's xschem renders draw wires, so it tests reading a labelled schematic, not wire tracing; variants are development cases (expert status pending). Sizing variants are not supported (a new spec needs a new human design to score against): a sizing finding is staged with no fixture.
+
 ## Comparability notes
 
 - **Not leaderboard-comparable.** Upstream's leaderboards are single closed-book API calls. Here the production agent runs its own system prompt, tools and memory recall (see the Rubric's protocol label). In v1 the turn was unattended without execution rights, so the agent **could not run ngspice**: every sizing answer was one-shot (2 turns, a single heredoc write), so read the v1 sizing numbers as the agent's judgement, not as agentic tuning. v2 grants execution under the sandbox (panel decision 2026-10-13), so a v2 sizing number can include in-turn simulate-and-iterate against a testbench the agent rebuilt from the excerpt.

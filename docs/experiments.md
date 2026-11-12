@@ -140,6 +140,22 @@ points, pin it, `prereg-check`, then `run_experiment.sh sganalog paper --cap 210
 (16 tries in flight on an n2-standard-32; the launch is refused unless the VM's grade-parallel
 oracle re-check below shows identical verdicts).
 
+### Functional (`functional_<benchmark>_one`): the full method on one task
+
+The configs above run the propose/dispose core. A config with a `full_method` object runs the
+full PD-RL method (`loop.full_loop`, protocol "Full method"): judge calibration on grader labels,
+RLNVR mining (same-issue 2-of-3, outside-high confirmed in-house, per-seat status), staged cases
+with synthesized variants validated by the benchmark grader, nearby controls with the MOVED/HELD
+rule, the failing-then-passing test enforced, a clustered A/B, the stopping rule, and A/A and
+sham-harm checks. Without `full_method` none of it runs, so the pinned configs reproduce as before.
+
+| Config | Status | Design | Cap | Spend | Time |
+|---|---|---|---|---|---|
+| `functional_sganalog_one` | registered as a functional check (`prereg/functional_sganalog_one.md`, sha256 pinned); not run | task vlm043 searched and finaled (in-sample, no claim); 11 calibration tasks; 5 control candidates -> 3 controls; 4 variants per finding; up to 2 candidates x 2 rounds; A/A + sham-harm; k_ab 3, k_final 5; `parallel` 16 | 130 (dry run: cap needed up to $126.84) | ~$38-71 | ~1-2.5 h + VM setup |
+
+`bash scripts/run_experiment.sh sganalog plan --for functional --cap 130` prints the plan;
+`bash scripts/run_experiment.sh sganalog functional --cap 130 --yes-spend` launches it.
+
 ## Parallel tries
 
 `parallel` (config key, or `--parallel N`; default 1 = serial) runs up to N agent tries of a

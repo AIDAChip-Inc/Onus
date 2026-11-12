@@ -267,8 +267,17 @@ def cmd_proposal(req: dict) -> dict:
             "dut_copy": rubric.dut_copy(sizes, t["reference"])}
 
 
+def cmd_render(req: dict) -> dict:
+    """PD-RL staging: draw a synthesized variant's schematic from its netlist (render.py,
+    beside this file; parsed with upstream's own vlm_compare.parse)."""
+    import render  # noqa: PLC0415  (ours, beside this file; needs matplotlib in the grader venv)
+
+    text = Path(req["netlist_path"]).read_text(errors="ignore")
+    return render.render(text, req["out_png"], vlm_compare.parse)
+
+
 COMMANDS = {"sizing-prompts": cmd_sizing_prompts, "transcription": cmd_transcription,
-            "sizing": cmd_sizing, "proposal": cmd_proposal}
+            "sizing": cmd_sizing, "proposal": cmd_proposal, "render": cmd_render}
 
 if __name__ == "__main__":
     cmd = sys.argv[1]
