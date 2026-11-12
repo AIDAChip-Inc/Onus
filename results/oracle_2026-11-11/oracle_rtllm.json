@@ -1,0 +1,316 @@
+{
+ "adapter": "ext:rtllm",
+ "benchmark": "rtllm",
+ "slice_spec": {},
+ "default_exclude": [],
+ "n_candidates": 50,
+ "n_pass": 49,
+ "failed": [
+  "asyn_fifo"
+ ],
+ "wall_s": 5.5,
+ "workers": 12,
+ "at": "2026-11-11T16:34:33Z",
+ "attempts": [
+  {
+   "task_ref": "accu",
+   "passed": true,
+   "error": null,
+   "secs": 0.05
+  },
+  {
+   "task_ref": "adder_16bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.06
+  },
+  {
+   "task_ref": "adder_32bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.06
+  },
+  {
+   "task_ref": "adder_8bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "adder_bcd",
+   "passed": true,
+   "error": null,
+   "secs": 0.05
+  },
+  {
+   "task_ref": "adder_pipe_64bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.05
+  },
+  {
+   "task_ref": "comparator_3bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "comparator_4bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "div_16bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "radix2_div",
+   "passed": true,
+   "error": null,
+   "secs": 5.48
+  },
+  {
+   "task_ref": "multi_16bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.05
+  },
+  {
+   "task_ref": "multi_8bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "multi_booth_8bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "multi_pipe_4bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "multi_pipe_8bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.05
+  },
+  {
+   "task_ref": "fixed_point_adder",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "fixed_point_substractor",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "float_multi",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "sub_64bit",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "asyn_fifo",
+   "passed": false,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "LIFObuffer",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "LFSR",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "barrel_shifter",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "right_shifter",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "JC_counter",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "counter_12",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "ring_counter",
+   "passed": true,
+   "error": null,
+   "secs": 5.35
+  },
+  {
+   "task_ref": "up_down_counter",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "fsm",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "sequence_detector",
+   "passed": true,
+   "error": null,
+   "secs": 0.05
+  },
+  {
+   "task_ref": "freq_div",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "freq_divbyeven",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "freq_divbyfrac",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "freq_divbyodd",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "calendar",
+   "passed": true,
+   "error": null,
+   "secs": 0.06
+  },
+  {
+   "task_ref": "edge_detect",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "parallel2serial",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "pulse_detect",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "serial2parallel",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "synchronizer",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "traffic_light",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "width_8to16",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "RAM",
+   "passed": true,
+   "error": null,
+   "secs": 0.04
+  },
+  {
+   "task_ref": "ROM",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "alu",
+   "passed": true,
+   "error": null,
+   "secs": 0.03
+  },
+  {
+   "task_ref": "clkgenerator",
+   "passed": true,
+   "error": null,
+   "secs": 5.34
+  },
+  {
+   "task_ref": "instr_reg",
+   "passed": true,
+   "error": null,
+   "secs": 0.02
+  },
+  {
+   "task_ref": "pe",
+   "passed": true,
+   "error": null,
+   "secs": 0.02
+  },
+  {
+   "task_ref": "signal_generator",
+   "passed": true,
+   "error": null,
+   "secs": 0.02
+  },
+  {
+   "task_ref": "square_wave",
+   "passed": true,
+   "error": null,
+   "secs": 0.02
+  }
+ ]
+}
