@@ -13,7 +13,8 @@ exec > >(tee -a "$LOG") 2>&1
 echo "== provision $NAME ($KIND) $(date -u +%FT%TZ)"
 # ssh comes up after boot (ssh's own ConnectionAttempts cover "connection refused"). Right after
 # boot the run user's key may not be installed yet, so the first login can be refused with
-# "Permission denied (publickey)": retry that case only, a bounded number of times.
+# "Permission denied (publickey)", and a slow boot (pd-standard disk) can time out in the banner
+# exchange: retry those two cases only, a bounded number of times.
 first_ssh() {
   local i out rc
   for i in 1 2 3 4 5 6; do

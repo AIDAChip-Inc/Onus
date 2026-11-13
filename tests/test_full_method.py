@@ -6,6 +6,7 @@ No dataset, no model, no network."""
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -585,6 +586,32 @@ def test_functional_split_refuses_control_candidates_other_than_the_registered_o
     assert functional_split(ds, ds.all_ids(), "T", BY_TASK, cal, 3, got)["control_candidates"]
     with pytest.raises(ValueError, match="not the registered"):
         functional_split(ds, ds.all_ids(), "T", BY_TASK, cal, 3, list(reversed(got)))
+
+
+def test_functional_split_refuses_a_registered_calibration_task_it_cannot_run():
+    ds = _FullStub()
+    cal = [f"K{i}" for i in range(1, 7)]
+    with pytest.raises(ValueError, match="not oracle-valid"):
+        functional_split(ds, [t for t in ds.all_ids() if t != "K3"], "T", BY_TASK, cal, 3)
+    with pytest.raises(ValueError, match="also a registered calibration task"):
+        functional_split(ds, ds.all_ids(), "T", BY_TASK, cal + ["T"], 3)
+
+
+def test_plan_features_refuse_a_clone_not_at_the_pinned_commit(tmp_path, monkeypatch):
+    import shutil
+
+    from pdrl_loop import plan_full
+
+    up = tmp_path / "root" / "src" / "sganalog"
+    (up / "eval" / "vlm").mkdir(parents=True)
+    (up / "eval" / "vlm" / "tasks.jsonl").write_text("")
+    git = shutil.which("git")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "stale"]):
+        subprocess.run([git, *args], cwd=up, check=True, capture_output=True)
+    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "root"))
+    with pytest.raises(ValueError, match="not the pinned"):
+        plan_full._UpstreamFeatures("ext:sganalog")
 
 
 def test_functional_plan_refuses_when_the_drawn_controls_are_not_the_registered_ones(tmp_path, monkeypatch):

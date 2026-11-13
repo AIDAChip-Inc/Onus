@@ -74,7 +74,12 @@ def functional_split(ds, pool: list[str], task: str, by_task: dict, cal_tasks: l
         raise ValueError(f"functional task {task!r} is not oracle-valid on this host")
     always = [t for t in pool if (by_task.get(t) or {}).get("n") and
               by_task[t]["passes"] == by_task[t]["n"]]
-    cal = [t for t in dict.fromkeys(cal_tasks or []) if t in pool and t != task]
+    missing = [t for t in dict.fromkeys(cal_tasks or []) if t not in pool]
+    if missing:
+        raise ValueError(f"registered calibration task(s) {missing} are not oracle-valid on this host")
+    if task in (cal_tasks or []):
+        raise ValueError(f"functional task {task!r} is also a registered calibration task")
+    cal = list(dict.fromkeys(cal_tasks or []))
     cands = ctl.nearby(ds, [task], always, n=n_candidates, exclude=cal)
     if expect_candidates:
         got = [x["task"] for x in cands]

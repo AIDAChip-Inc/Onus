@@ -20,10 +20,21 @@ class _UpstreamFeatures:
     def __init__(self, adapter: str) -> None:
         if adapter != "ext:sganalog":
             raise ValueError(f"no plan-time task features for {adapter}")
+        import subprocess
+
         from pdrl_bench.ext_common.env import src_root
+        from pdrl_bench.sganalog.adapter import PINNED_COMMIT
         from pdrl_bench.sganalog.variants import family_of
 
         up = src_root() / "sganalog"
+        # the features must be the pinned benchmark's (the one the VM gets), not a stale clone's
+        try:
+            head = subprocess.run(["git", "-C", str(up), "rev-parse", "HEAD"], capture_output=True,
+                                  text=True, check=True, timeout=30).stdout.strip()
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise ValueError(f"cannot read the commit of {up}: {type(exc).__name__}") from None
+        if head != PINNED_COMMIT:
+            raise ValueError(f"{up} is at {head[:12]}, not the pinned {PINNED_COMMIT[:12]}")
         self.feat = {}
         for ln in (up / "eval/vlm/tasks.jsonl").read_text().splitlines():
             if ln.strip():
@@ -68,10 +79,14 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
             raise PlanRefused(f"functional split: {exc}") from None
     else:
         exc = err
-        note = (f"control candidates not listed ({type(exc).__name__}: {exc}); the VM's dry run "
-                "lists them and checks them against controls.expect_candidates; counted at "
-                "n_candidates")
-        sp = {"calib_tasks": [t for t in cal if t in ids and t != task], "control_candidates": []}
+        note = (f"control candidates not listed ({type(exc).__name__}: {exc}); the run's split "
+                "stage on the VM lists them and halts before any run if they are not "
+                "controls.expect_candidates; counted at n_candidates")
+        missing = [t for t in dict.fromkeys(cal) if t not in ids]
+        if missing or task in cal:
+            raise PlanRefused(f"functional split: calibration tasks {missing or [task]} are not "
+                              "oracle-valid here or include the functional task")
+        sp = {"calib_tasks": list(dict.fromkeys(cal)), "control_candidates": []}
     cnt = functional_counts(cfg, n_cal=len(sp["calib_tasks"]),
                             n_ctrl_cand=len(sp["control_candidates"]) or n_cand)
     reserve = final_reserve_usd({**cfg, "n_test": 1}, call)
