@@ -48,7 +48,7 @@ from pdrl_bench.ext_common.env import (
     ext_bench_root,
     pdk_root,
 )
-from pdrl_bench.sganalog import rubric
+from pdrl_bench.sganalog import diagnose, rubric
 from pdrl_bench.sganalog.variants import VariantMixin
 
 UPSTREAM_URL = "https://github.com/Li-Yueting/SGAnalog"
@@ -295,6 +295,18 @@ class SGAnalogAdapter(VariantMixin, ExtBenchmarkAdapter):
             rec, t, commit_date=self._commit_dates.get(t["repo"], ""))
         score = float(row["score"])
         return Grade(passed=score >= SIZING_PASS_SCORE, score=score, detail=rec)
+
+    # ---- jury evidence (PD-RL full method) ----------------------------------
+
+    @staticmethod
+    def grader_evidence(detail: dict) -> str | None:
+        """What the grader found wrong, for the PD-RL jury only (``diagnose.py``): never shown
+        to the agent under test or to the fixer."""
+        if not isinstance(detail, dict) or not detail:
+            return None
+        if "row" in detail or "sized_devices" in detail:
+            return diagnose.render_sizing(detail)
+        return diagnose.render_transcription(detail)
 
     # ---- $0 oracle ----------------------------------------------------------
 

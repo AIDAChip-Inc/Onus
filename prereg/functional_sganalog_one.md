@@ -89,3 +89,56 @@ the method past the search was exercised. Its record stands as run; it is not co
 vlm050 4/5, vlm003 5/5, vlm043 5/5, the other 17 0/5. This amendment retargets the check to
 vlm040 (section 2), takes the summed -12 and -14 record as the prior, and re-pins the hash in
 the config. Nothing else in the method changed.
+
+## 7. Amendment 2 (2026-11-13): the jury reads the grader's evidence
+
+The registration in sections 1-6 (sha256 `6b1c03fc5b83380ba6bc464afc11243c47ca9772b80972aeff76d371b2ca8f66`) ran as `sganalog-15-3faf476` for $9.18.
+It completed every stage it reached, but produced no fix: all three jury seats failed judge
+calibration on the held-aside runs (catch rate claude 4/8, gpt 2/8, kimi 3/8 against the 0.6
+floor; gpt kept-pass 3/6 = 0.5), so no seat counted, no finding was confirmed in either round, and
+there was no fixer, no A/B, no A/A and no sham-harm. The final (H0 20% vs H-PD 40% on vlm040, k 5)
+compares H0 with itself (no change accepted) and is noise. Its record stands as run; it is not
+counted here.
+
+Diagnosis: SGAnalog transcription is image -> netlist. The judges saw only the agent's transcript
+(test and grader output stripped), and a wrong connection is invisible there: the transcript shows
+the netlist the agent wrote, not that one gate is on the wrong net. The benchmark grader catches it
+by netlist comparison (exact graph isomorphism, structural F1). Telling pass from fail on a
+transcript alone was beyond every seat; this is a blind spot of the view, not of the judges.
+
+Change (method, not task): every run the jury reads now carries the grader's own evidence after its
+transcript, clearly labelled as grader output, in calibration, in mining and in the in-house confirm
+alike (`full_method.jury.grader_evidence: true`, the full method's default). For SGAnalog
+transcription the grader shim adds a diagnosis of the same upstream comparison (it never changes a
+grade): device types the reference has more or fewer of; reference connections (anonymous terminal
+lists, never reference net or device names) that no answer net reproduces, each with the closest
+answer net (the agent's own name) and what it lacks or has extra; and answer nets whose connections
+match no reference net. Other benchmarks get their grader's own failure output (e.g. a test log
+tail). The judges' task is unchanged: the evidence says WHAT is wrong; the judge names WHY (the
+harness-level cause class) and the general fix. Who sees the evidence: the jury only. The agent
+under test never does (grading runs after the run, on a workspace copy); the fixer and the variant
+synthesis see confirmed findings, never the evidence; judges are told never to copy it into a
+finding, and any evidence line or connection list a finding quotes anyway is removed mechanically
+before agreement, staging and the fixer. The harness diff's own leak check is unchanged.
+
+Calibration with evidence. With the evidence shown, telling pass from fail is close to trivial (a
+listed mismatch means fail), so it can no longer be what calibrates a seat. The catch and kept-pass
+rates are kept, with the SAME floors (0.6 each, at least 4 failed and 4 passed runs), as an
+evidence-reading check: a seat that misreads the grader's evidence is out. What now calibrates is
+the judge's actual job, the cause: for every run it calls fail, each seat names one harness-level
+cause class (the fixed taxonomy). Cause agreement = on the grader-failed calibration runs, the share
+where the seat's class (not "other", not missing) equals the class at least one other answering
+seat gave that run. A seat is calibrated when the evidence-reading check passes AND its cause
+agreement is at least 0.6 (`calibration.cause_floor`, fixed here before any data). Reported beside
+it, not gated: a Wilson 95% interval, the chance level (the same rate with the other seats' classes
+rotated across runs) and a chance-corrected value. Known limit: agreement measures reliability,
+not validity; two seats with one shared bias both pass. The chance level is not gated because the
+failures of one task kind often share one true cause, and a chance gate would then refuse every seat
+forever. Validity stays with the later stages: a confirmed finding still needs the same issue from
+two counted seats (category, a shared run and content overlap), and any fix must win the A/B on its
+staged variants with every control held, with the A/A and sham-harm checks bounding the dispose
+step. No floor was lowered; no task, split, calibration set, control, k, round or budget rule
+changed.
+
+Config changes: `full_method.jury = {"grader_evidence": true}` and
+`full_method.calibration.cause_floor = 0.6`; `prereg_sha256` re-pinned to this text.
