@@ -525,7 +525,7 @@ def _plan(tmp_path, monkeypatch, capsys, *extra):
         raise FileNotFoundError("no benchmark clone here")
 
     monkeypatch.setattr("pdrl_loop.adapters.make_dataset", no_dataset)
-    argv = ["run", "--adapter", "ext:sganalog", "--config", "functional_sganalog_one", "--cap-usd", "130",
+    argv = ["run", "--adapter", "ext:sganalog", "--config", "functional_sganalog_one", "--cap-usd", "160",
             "--dry-run", "--runs-root", str(tmp_path / "store"),
             "--oracle-run", str(REPO / "results/oracle_2026-11-11/oracle_sganalog.json"), *extra]
     rc = cli.main(argv)
@@ -536,10 +536,10 @@ def test_functional_config_plan_without_an_upstream_checkout(tmp_path, monkeypat
     monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "nothing"))
     rc, io = _plan(tmp_path, monkeypatch, capsys)
     assert rc == 0, io.err
-    assert "task vlm043" in io.out and "NOTE control candidates not listed" in io.out
+    assert "task vlm040" in io.out and "NOTE control candidates not listed" in io.out
     pl = json.loads(next((tmp_path / "store").rglob("plan.json")).read_text())
     w = pl["estimate"]["worst"]
-    assert w["n_agent_runs"] == 8 + 11 + 15 + 168 + 84 + 10
+    assert w["n_agent_runs"] == 8 + 14 + 15 + 168 + 84 + 10
     assert pl["final_reserve_usd"] > 0 and w["cap_needed_high"] > w["usd_high"]
 
 
@@ -552,8 +552,26 @@ def test_functional_config_is_pinned_and_loads_its_object():
     assert hashlib.sha256((REPO / d["prereg_path"]).read_bytes()).hexdigest() == d["prereg_sha256"]
     valid = {k for k in d if not k.startswith("_")}
     cfg = cli.load_config("functional_sganalog_one", valid, adapter="ext:sganalog")
-    assert cfg["full_method"]["task"] == "vlm043" and "by_task" in cfg["prior_h0"]
+    assert cfg["full_method"]["task"] == "vlm040" and "by_task" in cfg["prior_h0"]
     assert "Split mode: functional (in-sample, no claim)" in (REPO / d["prereg_path"]).read_text()
+
+
+def test_functional_config_targets_a_sometimes_fail_task_with_a_calibration_set_that_can_calibrate():
+    """The retarget to vlm040 (prereg section 6): the task both passed and failed in the prior
+    record; the calibration set holds neither sometimes-fail task nor a same-family control, and
+    has at least min_fail always-fail and min_pass always-pass tasks."""
+    d = json.loads((REPO / "src/pdrl_loop/configs/functional_sganalog_one.json").read_text())
+    ph = d["prior_h0"]["ext:sganalog"]
+    assert ph["only_runs"] == ["sganalog-12-e34d752", "sganalog-14-4854c4d"]
+    bt, fm = ph["by_task"], d["full_method"]
+    assert bt[fm["task"]] == {"n": 7, "passes": 3}
+    cal = fm["calibration"]["tasks"]
+    assert len(cal) == len(set(cal)) and not {"vlm040", "vlm050", "vlm043", "vlm021", "vlm001"} & set(cal)
+    fails = [t for t in cal if bt[t]["passes"] == 0]
+    passes = [t for t in cal if bt[t]["passes"] == bt[t]["n"]]
+    assert len(fails) + len(passes) == len(cal)
+    assert len(fails) >= fm["calibration"]["min_fail"] and len(passes) >= fm["calibration"]["min_pass"]
+    assert "History: the first registration (vlm043)" in (REPO / d["prereg_path"]).read_text()
 
 
 def test_cli_refuses_a_functional_split_without_the_full_method(tmp_path, capsys):

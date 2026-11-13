@@ -124,6 +124,7 @@ inside the tree):
 | `PDRL_KEYS_CMD` | unset | a command that prints `export NAME=value` key lines (your secret manager); or pass `--keys-from-env` |
 | `PDRL_PROJECT`, `PDRL_ACCOUNT` | unset (required for gcloud) | GCP project and fleet service account, in `fleet/fleet.env` ([example](fleet/fleet.env.example)) |
 | `PDRL_REGION`, `PDRL_ZONE` | `us-west1`, `us-west1-b` | where VMs are created |
+| `PDRL_DISK_TYPE` | `pd-ssd` | the VM boot disk type (`fleet/create_vm.sh`). `PDRL_DISK_TYPE=pd-standard` avoids the regional SSD quota when it is used up; the first boot is slower, which `provision_vm.sh` absorbs by retrying the first ssh on a timeout |
 | `PDRL_EXTRA_HOME_DENIES` | unset | extra secret files the macOS cage must deny (`:`-separated) |
 
 ## Experiments

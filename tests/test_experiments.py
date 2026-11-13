@@ -31,7 +31,7 @@ MATRIX = [
     ("full_analogcoder", ["ext:analogcoder"], 120),
     ("paper_analogcoder_claude", ["ext:analogcoder"], 120),
     ("paper_sganalog_claude", ["ext:sganalog"], 210),
-    ("functional_sganalog_one", ["ext:sganalog"], 130),
+    ("functional_sganalog_one", ["ext:sganalog"], 160),
 ]
 
 

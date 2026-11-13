@@ -21,8 +21,9 @@ first_ssh() {
       'echo ssh-ok; uname -a; cat /etc/os-release | head -2' 2>&1)" && rc=0 || rc=$?
     echo "$out"
     [[ $rc -eq 0 ]] && return 0
-    grep -q 'Permission denied (publickey' <<<"$out" || return $rc
-    echo "first ssh: publickey refused (attempt $i/6; the guest may still be adding the run user), retrying in 20 s"
+    # a slow boot (pd-standard disk) can also time out in the banner exchange: retry that too
+    grep -q -E 'Permission denied \(publickey|timed out' <<<"$out" || return $rc
+    echo "first ssh: refused or timed out (attempt $i/6; the guest may still be booting or adding the run user), retrying in 20 s"
     sleep 20
   done
   return 255

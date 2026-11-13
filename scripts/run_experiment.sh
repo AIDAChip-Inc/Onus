@@ -6,7 +6,8 @@
 #   BENCHMARK  verilogeval | rtllm | cvdp | sganalog | analogcoder | tb
 #   KIND       $0:   plan    local dry run of --for KIND (default full): the split, runs per
 #                            stage, cap arithmetic; no cloud, no key
-#                    verify  VM create + provision + the $0 oracle and cage checks, then teardown
+#                    verify  VM create + provision + the $0 oracle and cage checks, then teardown;
+#                            exits 2 when any verify step failed (a paid kind then never launches)
 #              paid: screen  H0 screen of every eligible task (config screen_claude)
 #                    smoke   small end-to-end loop (config smoke_v2)
 #                    full    full PD-RL run, not pre-registered (config full_claude)
@@ -174,10 +175,15 @@ run bash "$F/provision_vm.sh" "$VM"
 VERIFY_LOG="$(mktemp "${TMPDIR:-/tmp}/pdrl_verify.XXXXXX")"
 if [[ "$VMKIND" == eda ]]; then
   say bash "$F/verify_eda.sh" "$VM"
-  [[ $PRINT -eq 1 ]] || bash "$F/verify_eda.sh" "$VM" | tee "$VERIFY_LOG"
+  if [[ $PRINT -eq 0 ]]; then
+    bash "$F/verify_eda.sh" "$VM" | tee "$VERIFY_LOG" \
+      || die "verify failed on $VM: $(grep '^verify_eda: FAILED' "$VERIFY_LOG" | tail -1 | cut -c1-400); not launching"
+  fi
 else
   say bash "$F/verify_tb.sh" "$VM" "${POOL:-}"
-  [[ $PRINT -eq 1 ]] || bash "$F/verify_tb.sh" "$VM" ${POOL:+"$POOL"} | tee "$VERIFY_LOG"
+  if [[ $PRINT -eq 0 ]]; then
+    bash "$F/verify_tb.sh" "$VM" ${POOL:+"$POOL"} | tee "$VERIFY_LOG" || die "verify failed on $VM; not launching"
+  fi
 fi
 [[ "$KIND" == verify ]] && exit 0
 # Parallel tries grade SGAnalog / AnalogCoder concurrently (one OpenMP thread per grader): only

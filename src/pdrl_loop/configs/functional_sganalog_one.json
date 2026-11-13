@@ -1,6 +1,6 @@
 {
-  "_note": "FUNCTIONAL CHECK, not a paper claim (prereg/functional_sganalog_one.md, sha256 below). The FULL PD-RL method (loop.full_loop) on ONE SGAnalog task, plain Claude (bare caged claude -p, text harness): vlm043 is searched and finaled (in-sample, stamped FUNCTIONAL CHECK); calibration tasks are held aside; RLNVR mining (same-issue 2-of-3 + outside-high confirmed in-house, calibrated seats only); every confirmed finding staged with 4 synthesized variants validated by the SGAnalog grader at $0 (A/B check set, clustered by finding); nearby always-pass amplifier transcription tasks as controls (3 base runs each, MOVED/HELD); failing-then-passing test enforced and re-checked at acceptance; up to 2 candidates per round, 2 rounds or two rounds without a new high; A/A and sham-harm through the same dispose step; final H0 vs H-PD on vlm043 at k_final 5.",
-  "_budget": "dry run (bash scripts/run_experiment.sh sganalog plan --for functional): runs per stage, spend, cap and wall time. Prior screen: vlm043 $0.054 per try, SGAnalog mean $0.082, max $0.372.",
+  "_note": "FUNCTIONAL CHECK, not a paper claim (prereg/functional_sganalog_one.md, sha256 below). The FULL PD-RL method (loop.full_loop) on ONE SGAnalog task, plain Claude (bare caged claude -p, text harness): vlm040 (a 32-device phase-frequency detector, 3 passes in 7 H0 tries) is searched and finaled (in-sample, stamped FUNCTIONAL CHECK). It replaces vlm043, registered first but never exercised: vlm043 passed all 5 tries of its run sganalog-13-4854c4d, so no failure reached the jury (prereg section 6). Calibration tasks are held aside; RLNVR mining (same-issue 2-of-3 + outside-high confirmed in-house, calibrated seats only); every confirmed finding staged with 4 synthesized variants validated by the SGAnalog grader at $0 (A/B check set, clustered by finding); nearby always-pass transcription tasks as controls (same timing family first: vlm021, vlm001; 3 base runs each, MOVED/HELD); failing-then-passing test enforced and re-checked at acceptance; up to 2 candidates per round, 2 rounds; A/A and sham-harm through the same dispose step; final H0 vs H-PD on vlm040 at k_final 5.",
+  "_budget": "dry run (bash scripts/run_experiment.sh sganalog plan --for functional): runs per stage, spend, cap and wall time. Prior screens: vlm040 $0.163 per try (max $0.193, ~2 min), SGAnalog mean $0.090, max $0.372.",
   "profile": "functional-v1",
   "agent": "bare",
   "model": "claude-opus-5-5",
@@ -28,17 +28,18 @@
   "timeout_s": 1800,
   "run_ceiling_usd": 0.75,
   "final_reserve_run_usd": 0.47,
-  "est_run_usd": 0.08,
-  "est_run_usd_range": "0.08,0.15",
+  "est_run_usd": 0.15,
+  "est_run_usd_range": "0.12,0.22",
   "est_llm_usd": 0.6,
   "parallel": 16,
   "prior_h0": {
     "ext:sganalog": {
-      "note": "the 2026-11-11 screen sganalog-12-e34d752 (bare claude -p, claude-opus-5-5, effort high, --screen-only k=2, 81 tasks; sz008/sz009 excluded): per-task H0 tries and passes, no infra errors",
+      "note": "the 2026-11-11 screen sganalog-12-e34d752 (k=2, 81 tasks; sz008/sz009 excluded) plus the 2026-11-12 re-screen sganalog-14-4854c4d (k=5 on the 21 tasks with headroom in -12), both bare claude -p, claude-opus-5-5, effort high: per-task H0 tries and passes summed, no infra errors",
       "slug": "sganalog",
       "model": "claude-opus-5-5",
       "only_runs": [
-        "sganalog-12-e34d752"
+        "sganalog-12-e34d752",
+        "sganalog-14-4854c4d"
       ],
       "identity": {
         "agent": "bare",
@@ -55,7 +56,7 @@
           "passes": 2
         },
         "sz002": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "sz003": {
@@ -119,8 +120,8 @@
           "passes": 2
         },
         "vlm003": {
-          "n": 2,
-          "passes": 1
+          "n": 7,
+          "passes": 6
         },
         "vlm004": {
           "n": 2,
@@ -131,7 +132,7 @@
           "passes": 2
         },
         "vlm006": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm007": {
@@ -167,7 +168,7 @@
           "passes": 2
         },
         "vlm015": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm016": {
@@ -183,11 +184,11 @@
           "passes": 2
         },
         "vlm019": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm020": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm021": {
@@ -199,7 +200,7 @@
           "passes": 2
         },
         "vlm023": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm024": {
@@ -227,11 +228,11 @@
           "passes": 2
         },
         "vlm030": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm031": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm032": {
@@ -239,7 +240,7 @@
           "passes": 2
         },
         "vlm033": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm034": {
@@ -251,11 +252,11 @@
           "passes": 2
         },
         "vlm036": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm037": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm038": {
@@ -267,8 +268,8 @@
           "passes": 2
         },
         "vlm040": {
-          "n": 2,
-          "passes": 0
+          "n": 7,
+          "passes": 3
         },
         "vlm041": {
           "n": 2,
@@ -279,8 +280,8 @@
           "passes": 2
         },
         "vlm043": {
-          "n": 2,
-          "passes": 1
+          "n": 7,
+          "passes": 6
         },
         "vlm044": {
           "n": 2,
@@ -291,7 +292,7 @@
           "passes": 2
         },
         "vlm046": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm047": {
@@ -307,8 +308,8 @@
           "passes": 2
         },
         "vlm050": {
-          "n": 2,
-          "passes": 1
+          "n": 7,
+          "passes": 5
         },
         "vlm051": {
           "n": 2,
@@ -327,7 +328,7 @@
           "passes": 2
         },
         "vlm055": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm056": {
@@ -355,26 +356,26 @@
           "passes": 2
         },
         "vlm062": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm063": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm064": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         },
         "vlm065": {
-          "n": 2,
+          "n": 7,
           "passes": 0
         }
       }
     }
   },
   "full_method": {
-    "task": "vlm043",
+    "task": "vlm040",
     "jury_mode": "findings",
     "same_issue_min_overlap": 0.1,
     "confirm_max": 2,
@@ -388,8 +389,11 @@
         "vlm033",
         "vlm046",
         "vlm055",
-        "vlm001",
+        "vlm006",
+        "vlm062",
+        "vlm002",
         "vlm004",
+        "vlm005",
         "vlm013",
         "vlm022",
         "vlm029"
@@ -427,5 +431,5 @@
     "est_run_min_range": "2,5"
   },
   "prereg_path": "prereg/functional_sganalog_one.md",
-  "prereg_sha256": "8a11f3a1cb49429af334081a70e6acc87f223581e4ed0f4d03c0fe3dfd4f345e"
+  "prereg_sha256": "ed01a109c032fe7ebd70424a325e590b985a1b8982b3a2eafb31e699fff8ea2c"
 }
