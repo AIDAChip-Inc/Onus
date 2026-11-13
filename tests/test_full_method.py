@@ -597,6 +597,22 @@ def test_functional_split_refuses_a_registered_calibration_task_it_cannot_run():
         functional_split(ds, ds.all_ids(), "T", BY_TASK, cal + ["T"], 3)
 
 
+def test_plan_without_features_names_every_calibration_problem(tmp_path, monkeypatch, capsys):
+    """No upstream clone: the plan still refuses a bad calibration list and names both causes."""
+    import argparse
+
+    from pdrl_loop import plan_full
+
+    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "nothing"))
+    cfg = {"rounds": 2, "max_candidates": 2, "k_search": 4, "k_ab": 3, "k_final": 5, "cap_usd": 500,
+           "prior_h0": {"by_task": {}},
+           "full_method": {"task": "vlm040", "calibration": {"tasks": ["vlm040", "nope1"]}}}
+    with pytest.raises(plan_full.PlanRefused) as ei:
+        plan_full.functional_plan(argparse.Namespace(adapter="ext:sganalog"), cfg, None, ["vlm040"],
+                                  {"source": "test"}, lo=0.1, hi=0.2, call=0.5)
+    assert "not oracle-valid here: ['nope1']" in str(ei.value) and "includes the functional task" in str(ei.value)
+
+
 def test_plan_features_refuse_a_clone_not_at_the_pinned_commit(tmp_path, monkeypatch):
     import shutil
 

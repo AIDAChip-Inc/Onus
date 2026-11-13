@@ -84,8 +84,9 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
                 "controls.expect_candidates; counted at n_candidates")
         missing = [t for t in dict.fromkeys(cal) if t not in ids]
         if missing or task in cal:
-            raise PlanRefused(f"functional split: calibration tasks {missing or [task]} are not "
-                              "oracle-valid here or include the functional task")
+            why = ([f"not oracle-valid here: {missing}"] if missing else []) + (
+                [f"includes the functional task {task!r}"] if task in cal else [])
+            raise PlanRefused("functional split: registered calibration tasks " + "; ".join(why))
         sp = {"calib_tasks": list(dict.fromkeys(cal)), "control_candidates": []}
     cnt = functional_counts(cfg, n_cal=len(sp["calib_tasks"]),
                             n_ctrl_cand=len(sp["control_candidates"]) or n_cand)
