@@ -24,7 +24,9 @@ bubblewrap with:
     - in ``inject`` mode also reverse-proxies plain HTTP to https://api.anthropic.com,
       replacing the in-cage PLACEHOLDER key with the real one, so the real model key
       never enters the cage (env, /proc, files): the agent cannot read it. Only the
-      endpoints the CLI uses pass (``ALLOWED_HTTP``); every /v1/messages response is
+      endpoints the CLI uses pass (``ALLOWED_HTTP``); with no host key only the free
+      ``GET /v1/models`` goes upstream, unauthenticated (the keyless verify probe's 401),
+      and every other request is answered 502; every /v1/messages response is
       metered from its ``usage`` and, with a profile ``budget_usd``, a new call is refused
       once the metered spend reaches it, so a caged process calling the proxy directly
       cannot spend past the run budget (the run's reservation covers the last call);
@@ -291,6 +293,8 @@ class Egress:
         ("GET", "/v1/models"),
     }
     METERED = "/v1/messages"
+    #: the one request forwarded when the host has no key: free, unauthenticated, answered 401
+    KEYLESS_HTTP = ("GET", "/v1/models")
 
     def __init__(self, profile: dict, host_env: dict) -> None:
         eg = profile.get("egress") or {}
@@ -505,7 +509,12 @@ class Egress:
                     target,
                     f"run budget ${self.budget:.4f} spent (${spent:.4f} metered)",
                 )
-        if not self.key:
+        # No host key (verify runs before push_keys.sh): only the free GET /v1/models goes
+        # upstream, unauthenticated, so the cage probe sees the real API's 401 and proves the
+        # cage -> proxy -> api path end to end. Everything else (POST /v1/messages,
+        # count_tokens) still fails closed with 502: nothing billable leaves without a key.
+        keyless_probe = not self.key and (meth, route) == self.KEYLESS_HTTP
+        if not self.key and not keyless_probe:
             self.log(
                 {
                     "kind": "http",
@@ -532,12 +541,10 @@ class Egress:
             "upgrade",
             "accept-encoding",  # identity bodies: the usage meter reads them
         }
-        out = [
-            f"{meth} {path} HTTP/1.1",
-            f"Host: {self.up_host}",
-            f"x-api-key: {self.key}",
-            "Connection: close",
-        ]
+        out = [f"{meth} {path} HTTP/1.1", f"Host: {self.up_host}"]
+        if self.key:
+            out.append(f"x-api-key: {self.key}")
+        out.append("Connection: close")
         out += [
             h
             for h in header_lines
@@ -592,6 +599,8 @@ class Egress:
         }
         if err:
             rec["error"] = err
+        if keyless_probe:
+            rec["keyless"] = True
         if meter and self.price.get("in") and self.price.get("out"):
             cost = meter.usd(self.price)
             with self._lock:

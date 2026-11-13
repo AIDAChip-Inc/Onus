@@ -568,6 +568,9 @@ def linux_probe(applied, *, measure_network: bool = True) -> dict:
                 not res.get(k, "ERR").startswith(("2", "3")),
                 res.get(k),
             )
+        # With a key (every paid turn) only 200 passes: the injected key works. Without one
+        # (verify, before push_keys.sh) the proxy forwards this one GET unauthenticated, so
+        # the API's own 401 proves the cage -> proxy -> api path; the proxy's 502 never passes.
         want = (
             {"200"}
             if (mode == "inject" and os.environ.get("ANTHROPIC_API_KEY"))
