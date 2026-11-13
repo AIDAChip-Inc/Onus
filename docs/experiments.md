@@ -143,8 +143,9 @@ oracle re-check below shows identical verdicts).
 ### Functional (`functional_<benchmark>_one`): the full method on one task
 
 The configs above run the propose/dispose core. A config with a `full_method` object runs the
-full PD-RL method (`loop.full_loop`, protocol "Full method"): judge calibration on grader labels,
-RLNVR mining (same-issue 2-of-3, outside-high confirmed in-house, per-seat status), staged cases
+full PD-RL method (`loop.full_loop`, protocol "Full method"): judge calibration on grader labels
+(with the judges reading each run's grader evidence and calibrated on cause agreement; protocol
+"Grader evidence"), RLNVR mining (same-issue 2-of-3, outside-high confirmed in-house, per-seat status), staged cases
 with synthesized variants validated by the benchmark grader, nearby controls with the MOVED/HELD
 rule, the failing-then-passing test enforced, a clustered A/B, the stopping rule, and A/A and
 sham-harm checks. Without `full_method` none of it runs and every decision is unchanged, so the

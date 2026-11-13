@@ -9,6 +9,8 @@ core every pinned config was registered with. With it:
   h0      H0 on the search task (k_search), on the calibration tasks (stage ``calib``) and on
           the control candidates (stage ``ctrlq``, k_base each; controls.qualify).
   jury    judge calibration once (calibration.py; only calibrated seats count), then RLNVR
+          (both read each run's grader evidence beside its transcript: evidence.py, on by
+          default, ``full_method.jury.grader_evidence``)
           mining (findings.py: same-issue 2-of-3, outside-high + in-house confirm, per-seat
           status), then staging + variant synthesis for every confirmed finding (staging.py).
   fix     one candidate per confirmed finding that has a fixture; the failing-then-passing
@@ -28,6 +30,7 @@ from pathlib import Path
 
 from pdrl_loop import calibration as calib
 from pdrl_loop import controls as ctl
+from pdrl_loop import evidence as gev
 from pdrl_loop import findings as fnd
 from pdrl_loop import fullstats, kinds, staging
 from pdrl_loop.adapters import batch_jury_snippets, jury_view
@@ -254,22 +257,39 @@ class FullMethodMixin:
         cfgc = self._fmv("calibration")
         if not cfgc or not cfgc.get("enabled", True):
             return None
+        with_ev = gev.enabled(self.cfg)
+        keys = {**calib.DEFAULTS, **(calib.CAUSE_DEFAULTS if with_ev else {})}
+        floors = {k: cfgc[k] for k in keys if k in cfgc}
         done = self.state.get("calibration")
         if done is not None:
+            # a resumed run reuses its calibration only under the same protocol: a record made
+            # without grader evidence (or under other floors) never gates an evidence jury
+            want = {**keys, **floors}
+            if bool(done.get("grader_evidence", False)) != with_ev or done.get("floors") != want:
+                from pdrl_loop.loop import Halt
+
+                raise Halt(f"calibration: the recorded calibration (grader_evidence="
+                           f"{bool(done.get('grader_evidence', False))}, floors {done.get('floors')}) is "
+                           f"not this config's (grader_evidence={with_ev}, floors {want}); start a new "
+                           "run", error_class="CalibrationMismatch")
             return list(done.get("counted") or [])
         recs = [r for r in effective(read_jsonl(self.runs_path)) if r.get("stage") == "calib"
                 and not is_infra(r)] if self.runs_path.is_file() else []
-        floors = {k: cfgc[k] for k in calib.DEFAULTS if k in cfgc}
         batch = int(cfgc.get("batch", 5))
         self._route("jury")
         echo = sorted(getattr(self.terms, "echo", ()) or ())
         per_seat = {j: {} for j in SEATS}
+        per_cause = {j: {} for j in SEATS}
         calls = []
         for b0 in range(0, len(recs), batch):
             part = recs[b0:b0 + batch]
             views = [jury_view(r, echo) for r in part]
             snippets = batch_jury_snippets(part, getattr(self.ds, "strip_cmd_patterns", ()))
-            prompt = calib.build_prompt(views, snippets)
+            evid = [gev.for_run(self.ds, r) for r in part] if with_ev else None
+            prompt = calib.build_prompt(views, snippets, evid)
+            if b0 == 0:
+                (self.out / "jury").mkdir(parents=True, exist_ok=True)
+                (self.out / "jury" / "calibration_prompt_batch0.txt").write_text(prompt)
             for j in SEATS:
                 if per_seat[j] is None:
                     continue
@@ -287,22 +307,29 @@ class FullMethodMixin:
                     calls.append({"seat": j, "batch": b0 // batch, "attempt": attempt,
                                   "cost_usd": r.cost_usd, "tokens": r.tokens})
                     try:
-                        got = calib.parse_verdicts(r.text)
+                        got, causes = calib.parse_reply(r.text)
                         break
                     except ValueError as exc:
                         calls[-1]["error"] = f"unparseable: {exc}"
                 if got is None:
                     per_seat[j] = None
+                    per_cause[j] = None
                     continue
                 for i in range(len(part)):
                     if (i + 1) in got:
                         per_seat[j][b0 + i + 1] = got[i + 1]
+                    if (i + 1) in causes:
+                        per_cause[j][b0 + i + 1] = causes[i + 1]
         labels = [bool(r["passed"]) for r in recs]
-        seats = {j: calib.score(labels, per_seat[j], floors) for j in SEATS}
+        cause = calib.score_causes(labels, per_cause, floors) if with_ev else {}
+        seats = {j: calib.combine(calib.score(labels, per_seat[j], floors), cause.get(j)) for j in SEATS}
         counted = sorted(j for j, s in seats.items() if s["calibrated"])
         rec = {
             "rule": calib.__doc__.strip().split("\n\n")[1],
-            "floors": {**calib.DEFAULTS, **floors},
+            "grader_evidence": with_ev,
+            **({"rule_with_evidence": next(p for p in calib.__doc__.strip().split("\n\n")
+                                            if p.startswith("With grader evidence"))} if with_ev else {}),
+            "floors": {**keys, **floors},
             "floors_registered_sha256": self.state.get("full_method_registered"),
             "n_runs": len(recs), "tasks": sorted({r["task"] for r in recs}),
             "run_ids": [r["run_id"] for r in recs], "labels_source": "benchmark grader",
@@ -337,7 +364,8 @@ class FullMethodMixin:
         echo = sorted(getattr(self.terms, "echo", ()) or ())
         views = [("pass" if r["passed"] else "fail", jury_view(r, echo)) for r in recs]
         snippets = batch_jury_snippets(recs, getattr(self.ds, "strip_cmd_patterns", ()))
-        prompt = fnd.build_prompt(self.h("incumbent").render(), views, snippets)
+        evid = [gev.for_run(self.ds, r) for r in recs] if gev.enabled(self.cfg) else None
+        prompt = fnd.build_prompt(self.h("incumbent").render(), views, snippets, evid)
         jdir.mkdir(parents=True, exist_ok=True)
         (jdir / "prompt.txt").write_text(prompt)
         seat_caps = self._judge_seat_tokens()
@@ -363,6 +391,8 @@ class FullMethodMixin:
                 (jdir / "raw" / f"{j}.first.txt").write_text(v.pop("raw_text_first") or "(empty reply)\n")
         if floor_refused(verdicts):
             raise BudgetStop(f"jury{' ' + tag if tag else ''}: judge(s) refused at the final-stage reserve")
+        # no grader evidence copied into a finding reaches agreement, staging or the fixer
+        n_scrubbed = gev.scrub_findings(verdicts, gev.terms(evid)) if evid else 0
         min_ov = float(self._fmv("same_issue_min_overlap", default=0.1))
         ag = fnd.agree_findings(verdicts, counted=counted, min_overlap=min_ov)
         confirms = []
@@ -372,7 +402,7 @@ class FullMethodMixin:
             if not in_house_counts:
                 confirms.append({"finding_id": p["finding_id"], "skipped": "in-house seat not calibrated"})
                 continue
-            cp = fnd.confirm_prompt(p, views, snippets)
+            cp = fnd.confirm_prompt(p, views, snippets, evid)
             try:
                 r = self.llm.call("confirm-claude", JUDGE_MODELS[fnd.IN_HOUSE], cp,
                                   max_tokens=seat_max_tokens(fnd.IN_HOUSE, int(self.cfg["judge_max_tokens"]), seat_caps),
@@ -458,6 +488,7 @@ class FullMethodMixin:
                 "n_dropped": len(staged[f["finding_id"]]["dropped"]),
                 "no_fixture": staged[f["finding_id"]]["no_fixture"]} for f in ag["confirmed"]},
             "prompt_chars": len(prompt), "prompt_sha256": sha256_obj(prompt), "transcripts_stripped": True,
+            "grader_evidence": evid is not None, "evidence_lines_scrubbed": n_scrubbed,
         }
         write_json(jpath, body)
         if self.tracker:
@@ -668,7 +699,8 @@ class FullMethodMixin:
                          "by_kind": a.get("by_kind")})
         return {
             "label": FUNCTIONAL_LABEL if self.cfg.get("split_mode") == "functional" else None,
-            "calibration": {k: (st.get("calibration") or {}).get(k) for k in ("floors", "seats", "counted", "n_runs")},
+            "calibration": {k: (st.get("calibration") or {}).get(k)
+                            for k in ("floors", "seats", "counted", "n_runs", "grader_evidence")},
             "juries": juries,
             "staged_cases": {fid: {"case_id": r["case"]["case_id"], "expert_status": r["case"]["expert_status"],
                                    "n_variants": len(r["variants"]), "dropped": r["dropped"],
@@ -687,11 +719,21 @@ class FullMethodMixin:
             L += [f"**{rep['label']}**", ""]
         cal = rep.get("calibration") or {}
         if cal.get("seats"):
-            L += ["### Judge calibration (labels from the benchmark grader)", "",
-                  "| seat | catch rate (95% CI, n) | kept-pass rate (95% CI, n) | counted |", "|---|---|---|---|"]
+            ev_on = bool(cal.get("grader_evidence"))
+            L += ["### Judge calibration (labels from the benchmark grader)", ""]
+            if ev_on:
+                L += ["Judges read each run's grader evidence, so pass/fail is an evidence-reading check; "
+                      "the cause agreement (same harness-level cause class as another seat on a grader-failed "
+                      "run) is what calibrates. Chance level shown for reference, not gated.", "",
+                      "| seat | catch rate (95% CI, n) | kept-pass rate (95% CI, n) | cause agreement (95% CI, n) "
+                      "| chance level | counted |", "|---|---|---|---|---|---|"]
+            else:
+                L += ["| seat | catch rate (95% CI, n) | kept-pass rate (95% CI, n) | counted |", "|---|---|---|---|"]
             for j, s in cal["seats"].items():
+                cause = (f"{s.get('cause_agreement')} ({s.get('cause_ci95')}, n={s.get('n_fail')}) | "
+                         f"{s.get('cause_chance')} | ") if ev_on else ""
                 L.append(f"| {j} | {s.get('catch_rate')} ({s.get('catch_ci95')}, n={s.get('n_fail')}) | "
-                         f"{s.get('kept_pass_rate')} ({s.get('kept_pass_ci95')}, n={s.get('n_pass')}) | "
+                         f"{s.get('kept_pass_rate')} ({s.get('kept_pass_ci95')}, n={s.get('n_pass')}) | {cause}"
                          f"{'yes' if s.get('calibrated') else 'no: ' + str(s.get('reason'))} |")
             L.append("")
         for j in rep.get("juries") or []:

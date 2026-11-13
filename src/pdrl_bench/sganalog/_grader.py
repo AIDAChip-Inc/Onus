@@ -10,7 +10,8 @@ The working directory MUST be the upstream checkout at the pinned commit. Every
 scoring decision is made by the UPSTREAM code imported from ``scripts/``:
 
 * transcription: ``vlm_eval.FENCE`` + ``vlm_compare.compare`` (graph isomorphism,
-  structural F1, W/L accuracy) -- unchanged;
+  structural F1, W/L accuracy) -- unchanged; ``diagnosis`` (``diagnose.py``, ours) adds
+  which devices / net connections differ, for the PD-RL jury only;
 * sizing: ``sizing_eval.build_prompt`` / ``parse_sizes`` / ``patch_deck`` /
   ``metrics_from_raw`` / ``anchor_metrics`` -- unchanged; the per-task score
   formula is a line-for-line copy of ``sizing_eval.cmd_score`` (upstream only
@@ -119,7 +120,16 @@ def cmd_transcription(req: dict) -> dict:
     m = vlm_eval.FENCE.search(text)
     cand = m.group(1) if m else text
     gt = (UPSTREAM / req["gt_path"]).read_text(errors="ignore")
-    return vlm_compare.compare(gt, cand)
+    res = vlm_compare.compare(gt, cand)
+    # jury evidence only (diagnose.py): explains the same comparison, never changes the grade
+    try:
+        import diagnose  # noqa: PLC0415  (ours, beside this file: pure stdlib; lazy so it can never stop a grade)
+
+        res["diagnosis"] = diagnose.transcription_diagnosis(
+            vlm_compare.parse(gt), vlm_compare.parse(cand), vlm_compare.is_ground)
+    except Exception as exc:  # noqa: BLE001 - a diagnosis bug must never fail a grade
+        res["diagnosis"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+    return res
 
 
 def _run_ngspice(deck_name: str, workdir: Path) -> int:

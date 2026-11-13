@@ -308,6 +308,14 @@ class ExtDataset:
                 return
             time.sleep(GRADE_SLOT_POLL_S)
 
+    def grader_evidence(self, detail) -> str | None:
+        """The jury's grader evidence for one grade detail (pdrl_loop.evidence): the adapter's
+        own renderer when it has one, else the grader's failure output (evidence.generic)."""
+        from pdrl_loop import evidence
+
+        fn = getattr(self.ad, "grader_evidence", None)
+        return fn(detail) if fn else evidence.generic(detail)
+
     def grade(self, ref: str, workspace: Path, answer: str):
         from pdrl_bench.ext_common.adapter import Grade
 

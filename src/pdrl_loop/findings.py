@@ -14,7 +14,10 @@ An issue becomes a CONFIRMED finding when
     call per such issue, at most ``confirm_max`` per jury).
 Counted seats: every answering seat, or with judge calibration on, only the calibrated ones
 (calibration.py). On a public benchmark there is no privacy split: every seat sees the same
-stripped view, and so does the confirm call.
+stripped view, and so does the confirm call. With grader evidence on (evidence.py, the full
+method's default) that view is the stripped transcript plus each run's labelled grader evidence
+(``PROMPT_EVIDENCE``), and the seats' finding text is scrubbed of copied evidence before
+agreement, staging or the fixer.
 
 Per-seat answer status (``seat_status``) is kept for every jury, both modes: answered,
 answered_empty, answered_after_retry, reasoning_exhausted (the output cap went to reasoning,
@@ -26,6 +29,7 @@ from __future__ import annotations
 import json
 import re
 
+from pdrl_loop import evidence as ev
 from pdrl_loop.jury import TAXONOMY
 from pdrl_loop.llm import parse_json_obj
 from pdrl_loop.transcript import assert_clean
@@ -61,6 +65,38 @@ Return ONLY a JSON object: {{"findings": [ ... ]}}. Never name a task, module, f
 or expected value in any field; if nothing generalisable, return {{"findings": []}}.
 """
 
+PROMPT_EVIDENCE = """You are one of three independent judges improving an AI agent's HARNESS (its
+system prompt, skills and tool notes), not the model. Below are numbered transcripts of the
+agent on held-in search tasks. Test and grader output has been removed from the transcripts; you
+see the agent's own actions and whether each run passed or failed. After each transcript comes a
+GRADER EVIDENCE block: the benchmark grader's own findings about the answer the agent delivered
+(what is wrong in it, if anything). The agent never saw it.
+
+Current harness text:
+<<<HARNESS
+{harness}
+HARNESS>>>
+
+Transcripts:
+{transcripts}
+
+Use the grader evidence to locate WHAT went wrong; your job is WHY: find, in the transcript, what
+the agent did or skipped that let the error through, and what harness change would prevent it.
+Act as a senior engineer reviewing these runs. For each concrete issue that cost a failing run
+(at most 4, most important first) return:
+  "runs": the run numbers (integers) where you saw it,
+  "severity": "high" (it cost the run) | "medium" | "low",
+  "category": one of {taxonomy},
+  "what_happened": what the agent did, in one or two sentences,
+  "expected": what a senior engineer would have done instead,
+  "root_cause": why the agent did it (the gap in its harness or approach),
+  "general_fix": a harness change that would help on ANY task of this kind.
+Return ONLY a JSON object: {{"findings": [ ... ]}}. Never name a task, module, file name, test
+or expected value in any field, and never copy the grader evidence (its device, net or
+connection lists, names or counts) into any field: describe the agent's behaviour instead. If
+nothing generalisable, return {{"findings": []}}.
+"""
+
 CONFIRM_PROMPT = """You are the in-house judge. Another judge raised the HIGH-severity issue
 below about an AI agent's runs; no other judge raised it. Read the named runs and decide
 whether the issue is real and is what cost the run(s).
@@ -82,9 +118,11 @@ _STOP = set(
 
 
 def tokens(text: str) -> set[str]:
+    # the scrub mark (evidence.SCRUB_MARK) is the loop's text, not the seat's: it never counts
+    text = str(text or "").replace(ev.SCRUB_MARK, " ")
     return {
         w
-        for w in re.findall(r"[a-z][a-z0-9_-]{2,}", str(text or "").lower())
+        for w in re.findall(r"[a-z][a-z0-9_-]{2,}", text.lower())
         if w not in _STOP
     }
 
@@ -95,12 +133,24 @@ def overlap(f: dict, g: dict) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
-def build_prompt(harness_text: str, views: list[tuple[str, str]], snippets: list[str]) -> str:
-    body = "\n\n".join(f"=== run {i} ({label}) ===\n{text}" for i, (label, text) in enumerate(views, 1))
-    assert_clean(body, snippets)  # fail closed if any grader output survived stripping
-    return PROMPT.format(
+def _blocks(views: list[tuple[str, str]], snippets: list[str], evidence, keep=None) -> str:
+    """Run blocks, transcripts leak-checked BEFORE any grader evidence is attached."""
+    idx = [i for i in range(1, len(views) + 1) if keep is None or i in keep]
+    blocks = [f"=== run {i} ({views[i - 1][0]}) ===\n{views[i - 1][1]}" for i in idx]
+    assert_clean("\n\n".join(blocks), snippets)  # fail closed if any grader output survived stripping
+    if evidence is None:
+        return "\n\n".join(blocks)
+    if len(evidence) != len(views):
+        raise ValueError("one grader evidence text per run")
+    return "\n\n".join(ev.attach(b, evidence[i - 1]) for b, i in zip(blocks, idx))
+
+
+def build_prompt(harness_text: str, views: list[tuple[str, str]], snippets: list[str],
+                 evidence: list[str | None] | None = None) -> str:
+    """``evidence``: one grader evidence text per view (evidence.py), or None (transcripts only)."""
+    return (PROMPT if evidence is None else PROMPT_EVIDENCE).format(
         harness=harness_text or "(empty: stock agent prompt)",
-        transcripts=body,
+        transcripts=_blocks(views, snippets, evidence),
         taxonomy=json.dumps(list(TAXONOMY)),
     )
 
@@ -241,12 +291,12 @@ def agree_findings(verdicts: dict, *, counted: list[str] | None, min_overlap: fl
     }
 
 
-def confirm_prompt(issue: dict, views: list[tuple[str, str]], snippets: list[str]) -> str:
+def confirm_prompt(issue: dict, views: list[tuple[str, str]], snippets: list[str],
+                   evidence: list[str | None] | None = None) -> str:
+    """The in-house confirm sees the named runs exactly as the seats did (with their grader
+    evidence when the jury had it)."""
     runs = issue.get("runs") or []
-    body = "\n\n".join(
-        f"=== run {i} ({label}) ===\n{text}" for i, (label, text) in enumerate(views, 1) if i in runs
-    )
-    assert_clean(body, snippets)
+    body = _blocks(views, snippets, evidence, keep=set(runs))
     keep = {k: issue.get(k) for k in ("runs", "severity", "category", "what_happened", "expected",
                                       "root_cause", "general_fix")}
     return CONFIRM_PROMPT.format(issue=json.dumps(keep, indent=1), transcripts=body)
