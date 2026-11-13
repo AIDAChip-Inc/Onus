@@ -82,8 +82,12 @@ The protocol in detail: [`docs/protocol.md`](docs/protocol.md).
   context plus the enforced output cap, `cost.call_bound_usd`). The final stage's budget is kept
   back from the start, so the search can never eat it; an overspent reservation stops every
   later reservation. A dry run (`--dry-run`) prints the plan and the cap each round count needs.
-- **Leak guards.** Grader output never reaches a judge or the fixer; proposed changes are
-  checked against task ids, reference solutions, testbench strings and graded values.
+- **Leak guards.** In the core loop grader output never reaches a judge or the fixer. In the
+  full method the judges (only) also read each run's labelled grader evidence (what is wrong in
+  the delivered answer; `pdrl_loop/evidence.py`), the transcripts themselves still stripped and
+  leak-checked; findings are scrubbed of copied evidence before the fixer, which never sees it.
+  Proposed changes are checked against task ids, reference solutions, testbench strings and
+  graded values.
 - **Sandbox.** Each agent run is caged: bubblewrap on Linux (`src/pdrl_loop/sandbox/`) with a
   key-injecting egress proxy (the agent only sees a placeholder key), Seatbelt on macOS
   (`src/pdrl_bench/ext_common/isolation.py`). A $0 fail-closed probe runs before any paid turn.

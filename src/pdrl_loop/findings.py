@@ -14,7 +14,10 @@ An issue becomes a CONFIRMED finding when
     call per such issue, at most ``confirm_max`` per jury).
 Counted seats: every answering seat, or with judge calibration on, only the calibrated ones
 (calibration.py). On a public benchmark there is no privacy split: every seat sees the same
-stripped view, and so does the confirm call.
+stripped view, and so does the confirm call. With grader evidence on (evidence.py, the full
+method's default) that view is the stripped transcript plus each run's labelled grader evidence
+(``PROMPT_EVIDENCE``), and the seats' finding text is scrubbed of copied evidence before
+agreement, staging or the fixer.
 
 Per-seat answer status (``seat_status``) is kept for every jury, both modes: answered,
 answered_empty, answered_after_retry, reasoning_exhausted (the output cap went to reasoning,
@@ -115,9 +118,11 @@ _STOP = set(
 
 
 def tokens(text: str) -> set[str]:
+    # the scrub mark (evidence.SCRUB_MARK) is the loop's text, not the seat's: it never counts
+    text = str(text or "").replace(ev.SCRUB_MARK, " ")
     return {
         w
-        for w in re.findall(r"[a-z][a-z0-9_-]{2,}", str(text or "").lower())
+        for w in re.findall(r"[a-z][a-z0-9_-]{2,}", text.lower())
         if w not in _STOP
     }
 

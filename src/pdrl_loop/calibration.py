@@ -110,8 +110,10 @@ def build_prompt(views: list[str], snippets: list[str], evidence: list[str | Non
 
 
 def parse_reply(text: str) -> tuple[dict[int, str], dict[int, str]]:
-    """A seat's reply -> (run -> pass/fail, run -> cause class). A cause outside the taxonomy
-    reads as "other" (never agrees); a missing cause is absent."""
+    """A seat's reply -> (run -> pass/fail, run -> cause class). A cause is kept only on a run
+    the seat called fail (the prompt asks for none on a pass, so a seat never earns agreement on a
+    failure it called a pass); a cause outside the taxonomy reads as "other" (never agrees); a
+    missing cause is absent."""
     d = parse_json_obj(text)
     if not isinstance(d, dict) or not isinstance(d.get("verdicts"), list):
         raise ValueError("no 'verdicts' list in the reply")
@@ -124,7 +126,7 @@ def parse_reply(text: str) -> tuple[dict[int, str], dict[int, str]]:
                 continue
             out[run] = str(v["verdict"]).lower()
             c = v.get("cause")
-            if isinstance(c, str) and c.strip():
+            if out[run] == "fail" and isinstance(c, str) and c.strip():
                 causes[run] = c.strip() if c.strip() in TAXONOMY else "other"
     return out, causes
 

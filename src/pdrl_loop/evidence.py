@@ -14,9 +14,13 @@ test/grader output and still checked by ``transcript.assert_clean`` before the e
 
 Who sees it: the jury seats only. The agent under test never does (grading runs after the run, on
 a workspace copy). The fixer and the variant synthesis see the confirmed findings, not the
-evidence; findings are asked never to quote it, and ``scrub_findings`` removes any evidence line
-a seat copied anyway before agreement, staging or the fixer (a mechanical backstop; the harness
-diff's own leak check still runs after the fixer).
+evidence; findings are asked never to quote it, and ``scrub_findings`` removes, before agreement,
+staging or the fixer, any evidence line or bracketed connection list a seat copied and any
+rendered terminal count (``2x nfet_01v8 gate``) even inside a paraphrase. It is a mechanical
+backstop, not a proof: a judge that restates the evidence fully in its own words ("one pfet gate
+is missing") is not caught; the prompt rule and the harness diff's own leak check (after the
+fixer) remain. Scrubbed text is replaced by ``SCRUB_MARK``, whose words never count toward the
+same-issue overlap (``findings.tokens``), so two scrubbed findings cannot agree through it.
 
 The judges' job does not change: the evidence says WHAT is wrong; the judge says WHY (the
 harness-level cause, a taxonomy class) and what harness change would help. Calibration therefore
@@ -39,6 +43,11 @@ LOG_KEYS = ("stage", "reason", "missing_outputs", "passfail", "num_mismatch", "m
             "log_tail", "execution_error_info", "error")
 LOG_TAIL = 1500
 _BRACKET = re.compile(r"\[([^\[\]]+)\]")
+#: one rendered terminal count (``2x nfet_01v8 gate``, ``1x r terminal``): a reference-derived
+#: atom even when a judge paraphrases the line around it
+TERMINAL_ATOM = re.compile(
+    r"\b\d+\s*x\s+[A-Za-z][\w.]*\s+(?:d/s|gate|bulk|terminal|anode|cathode|collector|base|emitter|"
+    r"ctrl[+-]|pin\d+|[+-])(?![\w/])")
 
 
 def enabled(cfg: dict) -> bool:
@@ -106,20 +115,21 @@ FINDING_TEXT = ("what_happened", "expected", "root_cause", "general_fix", "summa
 
 
 def scrub_findings(verdicts: dict, evidence_terms: list[str]) -> int:
-    """Replace any verbatim evidence line in a seat's finding text (in place); returns the
-    number of replacements."""
+    """Replace, in place, every verbatim evidence line / connection list (``terms``) and every
+    rendered terminal count (``TERMINAL_ATOM``) in a seat's finding text; returns the number of
+    replacements. Only called with grader evidence on."""
     n = 0
-    if not evidence_terms:
-        return 0
     for v in verdicts.values():
         for f in v.get("findings") or []:
             for k in FINDING_TEXT:
                 s = f.get(k)
                 if not isinstance(s, str):
                     continue
-                for t in evidence_terms:
+                for t in evidence_terms or ():
                     if t in s:
                         n += s.count(t)
                         s = s.replace(t, SCRUB_MARK)
+                s, m = TERMINAL_ATOM.subn(SCRUB_MARK, s)
+                n += m
                 f[k] = s
     return n

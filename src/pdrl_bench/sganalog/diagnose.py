@@ -63,6 +63,11 @@ def _terms(sig: tuple) -> Counter:
     return Counter(t for t in sig if t != "GND")
 
 
+def _names(key: str, names: list[str]) -> dict:
+    """A capped name list plus how many were left out (``<key>_omitted``, 0 when none)."""
+    return {key: names[:MAX_ITEMS], f"{key}_omitted": max(0, len(names) - MAX_ITEMS)}
+
+
 def transcription_diagnosis(gt: list[dict], cand: list[dict], is_ground) -> dict:
     """``gt`` / ``cand``: upstream ``vlm_compare.parse`` output (devices: name, type, model,
     nodes[(net, role)]). ``is_ground``: upstream ``vlm_compare.is_ground``."""
@@ -79,8 +84,8 @@ def transcription_diagnosis(gt: list[dict], cand: list[dict], is_ground) -> dict
 
     out["devices_missing"] = cap([{"label": f"{m} ({t})", "n": n} for (t, m), n in sorted(missing.items())])
     out["devices_extra"] = cap([
-        {"label": f"{m} ({t})", "n": n,
-         "answer_devices": [d["name"] for d in cand if (d["type"], d["model"]) == (t, m)][:MAX_ITEMS]}
+        {"label": f"{m} ({t})", "n": n, **_names("answer_devices",
+                                                [d["name"] for d in cand if (d["type"], d["model"]) == (t, m)])}
         for (t, m), n in sorted(extra.items())])
     sg, sc = _net_sigs(gt, is_ground), _net_sigs(cand, is_ground)
     out["n_nets"] = [len(sg), len(sc)]
@@ -92,7 +97,7 @@ def transcription_diagnosis(gt: list[dict], cand: list[dict], is_ground) -> dict
     ans_nets = sorted((name, sig) for name, sig in sc.items() if sig in ans_un)
     out["nets_answer_unmatched"] = cap([
         {"terminals": render_terms(_terms(sig)), "ground": "GND" in sig, "n_unmatched": n,
-         "answer_nets": sorted(name for name, s in sc.items() if s == sig)[:MAX_ITEMS]}
+         **_names("answer_nets", sorted(name for name, s in sc.items() if s == sig))}
         for sig, n in sorted(ans_un.items(), key=lambda kv: render_terms(_terms(kv[0])))])
     ref_items = []
     for sig, n in sorted(ref_un.items(), key=lambda kv: render_terms(_terms(kv[0]))):
@@ -120,6 +125,16 @@ def transcription_diagnosis(gt: list[dict], cand: list[dict], is_ground) -> dict
 # ---- rendering (backend side) -------------------------------------------------------------------
 def _yn(x) -> str:
     return "yes" if x else "no"
+
+
+def _more(x: dict, key: str) -> str:
+    k = int(x.get(f"{key}_omitted") or 0)
+    return f" and {k} more" if k else ""
+
+
+def _val(v) -> str:
+    """A metric value; only None / upstream's empty string is unavailable (0.0 is a value)."""
+    return "n/a" if v is None or v == "" else str(v)
 
 
 def render_transcription(detail: dict) -> str:
@@ -161,7 +176,8 @@ def render_transcription(detail: dict) -> str:
     if dg.get("devices_extra"):
         lines.append("Device types the answer has more of: "
                      + "; ".join(f"{x['n']}x {x['label']} (answer devices of this type: "
-                                 f"{', '.join(x['answer_devices'])})" for x in dg["devices_extra"]) + ".")
+                                 f"{', '.join(x['answer_devices'])}{_more(x, 'answer_devices')})"
+                                 for x in dg["devices_extra"]) + ".")
     nn = dg.get("n_nets") or [None, None]
     lines.append(f"Nets: reference {nn[0]}, answer {nn[1]}.")
     if dg.get("nets_ref_unmatched"):
@@ -178,7 +194,7 @@ def render_transcription(detail: dict) -> str:
     if dg.get("nets_answer_unmatched"):
         lines.append("Answer nets whose connections match no reference net:")
         for x in dg["nets_answer_unmatched"]:
-            lines.append(f"  - {', '.join(x['answer_nets'])}: [{x['terminals']}]"
+            lines.append(f"  - {', '.join(x['answer_nets'])}{_more(x, 'answer_nets')}: [{x['terminals']}]"
                          + (" on ground" if x["ground"] else "")
                          + (f" ({x['n_unmatched']} of these unmatched)" if len(x["answer_nets"]) > x["n_unmatched"] else ""))
     if dg.get("truncated"):
@@ -199,6 +215,6 @@ def render_sizing(detail: dict) -> str:
     lines.append(f"Simulation converged: reference {_yn(ref.get('converged'))}, answer {_yn(model.get('converged'))}.")
     if row:
         lines.append(f"Output {row.get('out_vector') or '(none)'}; swing ratio vs human design "
-                     f"{row.get('swing_ratio') or 'n/a'}; DC gain delta {row.get('gain_delta_db') or 'n/a'} dB; "
-                     f"score {row.get('score')}.")
+                     f"{_val(row.get('swing_ratio'))}; DC gain delta {_val(row.get('gain_delta_db'))} dB; "
+                     f"score {_val(row.get('score'))}.")
     return "\n".join(lines)

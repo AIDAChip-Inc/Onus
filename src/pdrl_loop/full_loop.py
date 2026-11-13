@@ -257,16 +257,27 @@ class FullMethodMixin:
         cfgc = self._fmv("calibration")
         if not cfgc or not cfgc.get("enabled", True):
             return None
+        with_ev = gev.enabled(self.cfg)
+        keys = {**calib.DEFAULTS, **(calib.CAUSE_DEFAULTS if with_ev else {})}
+        floors = {k: cfgc[k] for k in keys if k in cfgc}
         done = self.state.get("calibration")
         if done is not None:
+            # a resumed run reuses its calibration only under the same protocol: a record made
+            # without grader evidence (or under other floors) never gates an evidence jury
+            want = {**keys, **floors}
+            if bool(done.get("grader_evidence", False)) != with_ev or done.get("floors") != want:
+                from pdrl_loop.loop import Halt
+
+                raise Halt(f"calibration: the recorded calibration (grader_evidence="
+                           f"{bool(done.get('grader_evidence', False))}, floors {done.get('floors')}) is "
+                           f"not this config's (grader_evidence={with_ev}, floors {want}); start a new "
+                           "run", error_class="CalibrationMismatch")
             return list(done.get("counted") or [])
         recs = [r for r in effective(read_jsonl(self.runs_path)) if r.get("stage") == "calib"
                 and not is_infra(r)] if self.runs_path.is_file() else []
-        floors = {k: cfgc[k] for k in {**calib.DEFAULTS, **calib.CAUSE_DEFAULTS} if k in cfgc}
         batch = int(cfgc.get("batch", 5))
         self._route("jury")
         echo = sorted(getattr(self.terms, "echo", ()) or ())
-        with_ev = gev.enabled(self.cfg)
         per_seat = {j: {} for j in SEATS}
         per_cause = {j: {} for j in SEATS}
         calls = []
@@ -318,7 +329,7 @@ class FullMethodMixin:
             "grader_evidence": with_ev,
             **({"rule_with_evidence": next(p for p in calib.__doc__.strip().split("\n\n")
                                             if p.startswith("With grader evidence"))} if with_ev else {}),
-            "floors": {**calib.DEFAULTS, **(calib.CAUSE_DEFAULTS if with_ev else {}), **floors},
+            "floors": {**keys, **floors},
             "floors_registered_sha256": self.state.get("full_method_registered"),
             "n_runs": len(recs), "tasks": sorted({r["task"] for r in recs}),
             "run_ids": [r["run_id"] for r in recs], "labels_source": "benchmark grader",
