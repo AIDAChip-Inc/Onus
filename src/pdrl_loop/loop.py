@@ -3526,7 +3526,8 @@ class Loop(FullMethodMixin):
                 self._precheck(
                     f"round {r}: search + jury + one A/B",
                     len(self.state["split"]["search"]) * int(c["k_search"])
-                    + self._ab_runs_planned(),
+                    + self._ab_runs_planned()
+                    + (self._fm_screen_runs() if self.fm else 0),
                     # the fixer; the jury below is priced per seat; the full method adds its
                     # confirm and synthesis calls (full_loop._fm_round_llm)
                     n_llm=1 + (self._fm_round_llm() if self.fm else 0),

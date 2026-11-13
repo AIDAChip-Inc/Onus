@@ -1,5 +1,5 @@
 {
-  "_note": "FUNCTIONAL CHECK, not a paper claim (prereg/functional_sganalog_one.md, sha256 below). The FULL PD-RL method (loop.full_loop) on ONE SGAnalog task, plain Claude (bare caged claude -p, text harness): vlm040 (a 32-device phase-frequency detector, 3 passes in 7 H0 tries) is searched and finaled (in-sample, stamped FUNCTIONAL CHECK). It replaces vlm043, registered first but never exercised: vlm043 passed all 5 tries of its run sganalog-13-4854c4d, so no failure reached the jury (prereg section 6). Calibration tasks are held aside; the jury reads each run's grader evidence beside its transcript (prereg section 7: after sganalog-15-3faf476 no seat could calibrate on transcripts alone), and calibration counts a seat on cause agreement plus an evidence-reading check; RLNVR mining (same-issue 2-of-3 + outside-high confirmed in-house, calibrated seats only); every confirmed finding staged with 4 synthesized variants validated by the SGAnalog grader at $0 (A/B check set, clustered by finding); nearby always-pass transcription tasks as controls (same timing family first: vlm021, vlm001; 3 base runs each, MOVED/HELD); failing-then-passing test enforced and re-checked at acceptance; up to 2 candidates per round, 2 rounds; A/A and sham-harm through the same dispose step; final H0 vs H-PD on vlm040 at k_final 5.",
+  "_note": "FUNCTIONAL CHECK, not a paper claim (prereg/functional_sganalog_one.md, sha256 below). The FULL PD-RL method (loop.full_loop) on ONE SGAnalog task, plain Claude (bare caged claude -p, text harness): vlm040 (a 32-device phase-frequency detector, 3 passes in 7 H0 tries) is searched and finaled (in-sample, stamped FUNCTIONAL CHECK). It replaces vlm043, registered first but never exercised: vlm043 passed all 5 tries of its run sganalog-13-4854c4d, so no failure reached the jury (prereg section 6). Calibration tasks are held aside; the jury reads each run's grader evidence beside its transcript (prereg section 7: after sganalog-15-3faf476 no seat could calibrate on transcripts alone), and calibration counts a seat on cause agreement plus an evidence-reading check; RLNVR mining (same-issue 2-of-3 + outside-high confirmed in-house, calibrated seats only); every confirmed finding staged fail-first (prereg section 8: after sganalog-16-cf0103e H0 passed every A/B variant 3/3): 12 synthesized variants validated by the SGAnalog grader at $0, then H0 runs each 3 times and only variants it sometimes fails (0<p<1) are kept, at most 4, at least 2 or the cause is recorded as no harness-fixable failure (no fixer, no A/B); A/B check set = kept variants (clustered by finding) + vlm040 when H0 failed it in mining (in-sample, own cluster), k_ab 5; nearby always-pass transcription tasks as controls (same timing family first: vlm021, vlm001; 3 base runs each, MOVED/HELD); failing-then-passing test enforced and re-checked at acceptance; up to 2 candidates per round, 2 rounds; A/A and sham-harm through the same dispose step; final H0 vs H-PD on vlm040 at k_final 5.",
   "_budget": "dry run (bash scripts/run_experiment.sh sganalog plan --for functional): runs per stage, spend, cap and wall time. Prior screens: vlm040 $0.163 per try (max $0.193, ~2 min), SGAnalog mean $0.090, max $0.372.",
   "profile": "functional-v1",
   "agent": "bare",
@@ -16,7 +16,7 @@
   "k_search": 4,
   "rounds": 2,
   "max_candidates": 2,
-  "k_ab": 3,
+  "k_ab": 5,
   "k_final": 5,
   "tolerance": 0.0,
   "alpha": 0.05,
@@ -431,6 +431,13 @@
         "sizing": "scored"
       }
     },
+    "fail_first": {
+      "n_variants": 12,
+      "k_screen": 3,
+      "min_keep": 2,
+      "keep_always_fail": false,
+      "include_search_fails": true
+    },
     "null_checks": {
       "aa": 1,
       "sham": 1,
@@ -442,5 +449,5 @@
     "est_run_min_range": "2,5"
   },
   "prereg_path": "prereg/functional_sganalog_one.md",
-  "prereg_sha256": "15211107de142fd9b599591cedb282f811ca7163211c842a9c386f44b847d7ac"
+  "prereg_sha256": "fd46672047bfcb54ad0b36bb580baa8ab8d734a4c096f540beb1ad9a022a4cdb"
 }

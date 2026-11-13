@@ -382,6 +382,7 @@ FM = {
     "controls": {"n": 3, "n_candidates": 4, "k_base": 3, "max_sd": 0.10},
     "null_checks": {"aa": 1, "sham": 1, "max_check_tasks": 2},
     "stopping": {"rule": "two_rounds_no_new_high"},
+    "fail_first": {"enabled": False},  # the pre-fail-first pipeline (tests/test_fail_first.py)
 }
 
 
@@ -540,7 +541,9 @@ def test_functional_config_plan_without_an_upstream_checkout(tmp_path, monkeypat
     assert "task vlm040" in io.out and "NOTE control candidates not listed" in io.out
     pl = json.loads(next((tmp_path / "store").rglob("plan.json")).read_text())
     w = pl["estimate"]["worst"]
-    assert w["n_agent_runs"] == 8 + 14 + 15 + 168 + 84 + 10
+    # search, calibration, control qualification, fail-first screen (4 findings x 12 x k 3),
+    # A/B (4 x 2 x (4 variants + vlm040 + 3 controls) x k_ab 5), A/A + sham, final
+    assert w["n_agent_runs"] == 8 + 14 + 15 + 144 + 320 + 140 + 10
     assert pl["final_reserve_usd"] > 0 and w["cap_needed_high"] > w["usd_high"]
 
 
