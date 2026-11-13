@@ -1086,6 +1086,12 @@ def full_method_refusal(a) -> str | None:
     if fm.get("jury_mode", "findings") != "findings":
         return (f"full_method.jury_mode {fm.get('jury_mode')!r}: the full method mines RLNVR "
                 "findings (its A/B check set is their staged variants); only 'findings'")
+    from pdrl_loop.full_loop import fail_first_cfg
+
+    try:
+        fail_first_cfg({"full_method": fm})
+    except (TypeError, ValueError) as exc:
+        return f"full_method.fail_first: {exc}"
     return None
 
 

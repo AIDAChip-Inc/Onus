@@ -12,11 +12,16 @@ core every pinned config was registered with. With it:
           (both read each run's grader evidence beside its transcript: evidence.py, on by
           default, ``full_method.jury.grader_evidence``)
           mining (findings.py: same-issue 2-of-3, outside-high + in-house confirm, per-seat
-          status), then staging + variant synthesis for every confirmed finding (staging.py).
+          status), then staging + variant synthesis for every confirmed finding (staging.py),
+          then the fail-first screen (``full_method.fail_first``, on by default): the
+          incumbent runs each variant k_screen times and only variants it SOMETIMES fails
+          (0 < pass rate < 1) are kept; fewer than min_keep is the recorded outcome "no
+          harness-fixable failure found for this cause" (no fixer, no A/B for it).
   fix     one candidate per confirmed finding that has a fixture; the failing-then-passing
           test is enforced (fixer.require_discriminating).
   dispose A/B of each candidate on its finding's variants (clustered by finding) + the
-          controls, decided by fullstats.decide_full, the unit test re-checked at acceptance;
+          searched task(s) the incumbent failed in mining (fail-first, each its own cluster,
+          in-sample: reported as ``in_sample_check_tasks``) + the controls, decided by fullstats.decide_full, the unit test re-checked at acceptance;
           up to max_candidates per round from distinct findings; stopping rule "two rounds
           with no new high-severity finding" or the round cap; then A/A and sham-harm A/Bs
           through the same dispose step (``null_checks``).
@@ -67,6 +72,57 @@ def fm_get(cfg: dict, *path, default=None):
     return d
 
 
+def fail_first_cfg(cfg: dict) -> dict | None:
+    """The fail-first case synthesis of a full-method run (``full_method.fail_first``), or None
+    when off. On by default whenever ``full_method`` is set; ``{"enabled": false}`` turns it off
+    (the pre-sganalog-16 behaviour: the A/B check set is the synthesized variants only).
+
+    Why: in sganalog-16-cf0103e every A/B check set was 4 variants of the finding that H0
+    passed 3/3 each (12/12), so the gain was 0 by construction. A staged case must FAIL on the
+    current version first (production RLNVR / agent-eval rule). So synthesize ``n_variants``
+    (default 12), run the incumbent on each ``k_screen`` times (default 3) and keep only the
+    variants with incumbent pass rate strictly between 0 and 1 (``keep_always_fail``, default
+    false, also keeps 0/k ones: an always-failing variant may be infeasible rather than a
+    harness gap, so it is not the primary rule), at most ``max_keep`` (default
+    staging.n_variants, so the A/B costs what it did). Fewer than ``min_keep`` (default 2)
+    survivors: the recorded outcome "no harness-fixable failure found for this cause".
+    ``include_search_fails`` (default true): the searched task(s) the incumbent failed in
+    mining join every A/B check set, each its own cluster (in-sample, reported as such)."""
+    fm = cfg.get("full_method") or {}
+    if not fm:
+        return None
+    ff = fm.get("fail_first", {})
+    if ff is False or (isinstance(ff, dict) and ff.get("enabled") is False):
+        return None
+    ff = ff if isinstance(ff, dict) else {}
+    nv = int(fm_get(cfg, "staging", "n_variants", default=4))
+    out = {
+        "n_variants": int(ff.get("n_variants", 12)),
+        "k_screen": int(ff.get("k_screen", 3)),
+        "min_keep": int(ff.get("min_keep", 2)),
+        "max_keep": int(ff.get("max_keep", nv)),
+        "keep_always_fail": bool(ff.get("keep_always_fail", False)),
+        "include_search_fails": bool(ff.get("include_search_fails", True)),
+    }
+    if out["k_screen"] < 2:
+        raise ValueError("full_method.fail_first.k_screen must be >= 2 (0 < p < 1 needs two tries)")
+    if not 1 <= out["min_keep"] <= out["max_keep"]:
+        raise ValueError("full_method.fail_first needs 1 <= min_keep <= max_keep")
+    return out
+
+
+def screen_keep(passes: int, n: int, keep_always_fail: bool) -> tuple[bool, str]:
+    """The fail-first keep rule for one variant: (keep, why)."""
+    if n <= 0:
+        return False, "no screen run without an infra error"
+    if 0 < passes < n:
+        return True, f"incumbent passed {passes}/{n}: fails sometimes"
+    if passes == 0:
+        return keep_always_fail, f"incumbent passed 0/{n}: always fails" + (
+            "" if keep_always_fail else " (may be infeasible; keep_always_fail is off)")
+    return False, f"ceiling: incumbent passed {n}/{n}, nothing to gain"
+
+
 def functional_split(ds, pool: list[str], task: str, by_task: dict, cal_tasks: list[str],
                      n_candidates: int, expect_candidates: list[str] | None = None) -> dict:
     """The functional split (module docstring), shared by the loop and the dry run. With
@@ -111,13 +167,20 @@ def functional_counts(cfg: dict, *, n_cal: int, n_ctrl_cand: int) -> dict:
     nc_tasks = int(fm_get(cfg, "null_checks", "max_check_tasks", default=nv))
     n_aa = int(fm_get(cfg, "null_checks", "aa", default=0))
     n_sh = int(fm_get(cfg, "null_checks", "sham", default=0))
+    ff = fail_first_cfg(cfg)
+    screen = ff["n_variants"] * ff["k_screen"] if ff else 0
+    n_in = 1 if ff and ff["include_search_fails"] else 0  # the one searched task
+    nv_ab = min(nv, ff["max_keep"]) if ff else nv
     out = {}
+    mf = int(fm_get(cfg, "staging", "max_findings", default=m))
     for label, cands in (("expected", rounds), ("worst", rounds * m)):
+        n_find = rounds if label == "expected" else rounds * mf  # screens run per staged finding
         stages = {
             "search (H0 / incumbent on the task)": rounds * k_s,
             "calibration runs (H0, held aside)": n_cal * kc,
             "control qualification (H0, k_base)": n_ctrl_cand * kb,
-            "A/B (variants + controls, both arms)": cands * 2 * (nv + nc) * k_ab,
+            "fail-first screen (incumbent on each variant, k_screen)": n_find * screen,
+            "A/B (variants + controls, both arms)": cands * 2 * (nv_ab + n_in + nc) * k_ab,
             "A/A + sham-harm (both arms)": (n_aa + n_sh) * 2 * (min(nv, nc_tasks) + nc) * k_ab,
             "final (H0 vs H-PD on the task)": 2 * k_f,
         }
@@ -168,8 +231,10 @@ class FullMethodMixin:
             raise Halt(f"{what}: {name}: {exc}", error_class=name) from None
 
     def _fm_restore_variants(self) -> None:
-        """Resume: re-register every validated variant with the dataset."""
-        for rec in (self.state.get("staged") or {}).values():
+        """Resume: re-register every validated variant with the dataset (and a fail-first
+        screen's variants when the run stopped mid-screen)."""
+        for rec in list((self.state.get("staged") or {}).values()) + list(
+                (self.state.get("screening") or {}).values()):
             for v in rec.get("variants") or []:
                 if hasattr(self.ds, "register_variant"):
                     self.ds.register_variant(v)
@@ -352,6 +417,13 @@ class FullMethodMixin:
         n_all = len(recs)
         recs = [r for r in effective(recs) if not is_infra(r)]
         n_failed = sum(1 for r in recs if not r["passed"])
+        # the searched task(s) the incumbent that this jury mines failed (fail-first: they join
+        # this round's A/Bs even after an accept changes the incumbent mid-round)
+        self.state["search_fail_tasks"] = sorted({r["task"] for r in recs if not r["passed"]})
+        if self.fm and (not tag or tag == "r1") and n_failed:
+            # round 1 has no round pre-check: cover the jury's screens before paying for it
+            self._precheck("jury + fail-first screens", self._fm_screen_runs(),
+                           n_llm=self._fm_round_llm(), jury_usd=self._jury_usd())
         key = tag or "r1"
         if n_failed == 0:
             write_json(jpath, {"skipped": "no_failures", "mode": "findings", "n_runs": len(recs),
@@ -453,12 +525,16 @@ class FullMethodMixin:
             n_new += 1
             fam = self.ds.variant_family(task) if hasattr(self.ds, "variant_family") else None
             case = staging.staged_case(self.ds.name, f, task, [run_ids[i - 1] for i in f["runs"]], fam)
-            if self._fmv("staging", "enabled", default=True) and hasattr(self.ds, "materialize_variant"):
+            ff = fail_first_cfg(self.cfg)
+            screening = self.state.setdefault("screening", {})
+            if fid in screening:  # resume mid-screen: the same variants, not a new synthesis
+                syn = screening[fid]
+            elif self._fmv("staging", "enabled", default=True) and hasattr(self.ds, "materialize_variant"):
                 self._route("fix")
                 try:
                     syn = staging.synthesize(
                         self.llm, self.ds, f, task, self.out / "staged",
-                        n=int(self._fmv("staging", "n_variants", default=4)),
+                        n=ff["n_variants"] if ff else int(self._fmv("staging", "n_variants", default=4)),
                         max_calls=int(self._fmv("staging", "max_calls", default=2)),
                         max_tokens=int(self.cfg.get("fixer_max_tokens") or 16000),
                         effort=self.cfg.get("fixer_effort") or "high",
@@ -469,10 +545,15 @@ class FullMethodMixin:
                     raise
             else:
                 syn = {"variants": [], "dropped": [], "no_fixture": "staging disabled or unsupported"}
+            if ff and syn["variants"]:
+                screening[fid] = syn
+                self._save_state()
+                syn = self._fail_first_screen(fid, syn, ff)
+                screening.pop(fid, None)
             case["fixture"]["variants"] = [v["ref"] for v in syn["variants"]]
             staged[fid] = {"case": case, "variants": syn["variants"], "dropped": syn["dropped"],
                            "no_fixture": syn.get("no_fixture") if not syn["variants"] else None,
-                           "finding": fnd.to_fixer_finding(f)}
+                           "finding": fnd.to_fixer_finding(f), "fail_first": syn.get("fail_first")}
             write_json(self.out / "staged" / f"{case['case_id']}.case.json", case)
         self._save_state()
         agreed = [fnd.to_fixer_finding(f) for f in ag["confirmed"]
@@ -498,6 +579,70 @@ class FullMethodMixin:
                                seat_health={j: s["status"] for j, s in body["seat_health"].items()})
         return {"skipped": skipped, "top": agreed[0] if agreed else None, "agreed": agreed,
                 "answered": ag["answered"], "votes": {}, "quorum": ag["quorum"]}
+
+    def _fail_first_screen(self, fid: str, syn: dict, ff: dict) -> dict:
+        """Run the incumbent on every synthesized variant k_screen times and keep only those it
+        sometimes fails (fail_first_cfg). Dropped variants are unregistered. Under min_keep
+        survivors no variant is kept: "no harness-fixable failure found for this cause" is the
+        recorded outcome (the finding gets no fixer and no A/B), not an error."""
+        refs = [v["ref"] for v in syn["variants"]]
+        k = ff["k_screen"]
+        inc = self.h("incumbent")
+        self._precheck(f"fail-first screen {fid} ({len(refs)} variants x k={k})", len(refs) * k)
+        spent0 = self.guard.spent
+        recs = self._run_set(f"screen_{fid}", "inc", inc, refs, k)
+        eff = [r for r in effective(recs) if not is_infra(r)]
+        kept, dropped, per = [], [], {}
+        for v in syn["variants"]:
+            rs = [r for r in eff if r["task"] == v["ref"]]
+            n, p = len(rs), sum(1 for r in rs if r["passed"])
+            keep, why = screen_keep(p, n, ff["keep_always_fail"])
+            per[v["ref"]] = {"passes": p, "n": n, "kept": keep, "why": why}
+            if keep and len(kept) >= ff["max_keep"]:
+                keep, per[v["ref"]]["kept"] = False, False
+                why = per[v["ref"]]["why"] = f"{why}; over max_keep {ff['max_keep']}"
+            if keep:
+                kept.append({**v, "screen": per[v["ref"]]})
+            else:
+                dropped.append({"vid": v.get("vid"), "ref": v["ref"], "why": f"fail-first screen: {why}"})
+        outcome = "kept"
+        if len(kept) < ff["min_keep"]:
+            outcome = "no_harness_fixable_failure"
+            for v in kept:
+                per[v["ref"]]["kept"] = False
+                dropped.append({"vid": v.get("vid"), "ref": v["ref"],
+                                "why": f"fail-first screen: under min_keep {ff['min_keep']} survivors"})
+            kept = []
+        for d in dropped:
+            if d.get("ref") and hasattr(self.ds, "unregister_variant"):
+                self.ds.unregister_variant(d["ref"])
+        rec = {"outcome": outcome, "k_screen": k, "n_screened": len(refs), "n_kept": len(kept),
+               "min_keep": ff["min_keep"], "max_keep": ff["max_keep"],
+               "keep_always_fail": ff["keep_always_fail"], "per_variant": per,
+               "incumbent": {"name": inc.name, "sha": inc.sha},
+               "cost_usd": round(self.guard.spent - spent0, 6),
+               "run_ids": [r["run_id"] for r in recs]}
+        write_json(self.out / "staged" / f"{fid}.screen.json", rec)
+        if self.tracker:
+            self.tracker.event(stage="screen", phase="fail_first", status=outcome, finding_id=fid,
+                               n_screened=len(refs), n_kept=len(kept))
+        n_some = sum(1 for x in per.values() if 0 < x["passes"] < x["n"])
+        out = {**syn, "variants": kept, "dropped": list(syn["dropped"]) + dropped, "fail_first": rec}
+        if not kept:
+            out["no_fixture"] = (f"no harness-fixable failure found for this cause (fail-first screen: "
+                                 f"{n_some} of {len(refs)} variants "
+                                 f"failed sometimes on the incumbent at k={k}, min_keep {ff['min_keep']})")
+        return out
+
+    def _search_fail_tasks(self) -> list[str]:
+        """The searched task(s) the incumbent failed at least once in this round's mining
+        (recorded by the jury; fail-first ``include_search_fails``): they join every A/B check
+        set of the round, in-sample."""
+        ff = fail_first_cfg(self.cfg)
+        if not ff or not ff["include_search_fails"]:
+            return []
+        search = set((self.state.get("split") or {}).get("search") or [])
+        return [t for t in self.state.get("search_fail_tasks") or [] if t in search]
 
     # ---- breadth -----------------------------------------------------------------------------
     def _untried_findings(self, findings: list[dict], used: set) -> dict | None:
@@ -529,7 +674,21 @@ class FullMethodMixin:
 
     def _fm_ab_runs(self) -> int:
         nv = int(self._fmv("staging", "n_variants", default=4))
-        return 2 * (nv + len(self.state.get("controls") or [])) * int(self.cfg["k_ab"])
+        ff = fail_first_cfg(self.cfg)
+        n_in = 0
+        if ff:
+            nv = min(nv, ff["max_keep"])
+            n_in = len((self.state.get("split") or {}).get("search") or []) if ff["include_search_fails"] else 0
+        return 2 * (nv + n_in + len(self.state.get("controls") or [])) * int(self.cfg["k_ab"])
+
+    def _fm_screen_runs(self) -> int:
+        """Agent runs the fail-first screens of one round can cost (every new finding a jury
+        may stage, n_variants x k_screen each)."""
+        ff = fail_first_cfg(self.cfg)
+        if not ff:
+            return 0
+        m = int(self._fmv("staging", "max_findings", default=int(self.cfg.get("max_candidates") or 1)))
+        return m * ff["n_variants"] * ff["k_screen"]
 
     def _check_set(self, fids: list[str], cap: int | None = None) -> tuple[list[str], dict]:
         staged = self.state.get("staged") or {}
@@ -546,13 +705,20 @@ class FullMethodMixin:
     def _ab_full(self, cand: Harness, stage: str, rep_path: Path, finding_id: str | None,
                  category: str | None = None) -> dict:
         check, clusters = self._check_set([finding_id] if finding_id else [])
+        in_sample = []
+        if check:  # a finding with no kept variant is not A/B'd at all (recorded outcome)
+            in_sample = [t for t in self._search_fail_tasks() if t not in clusters]
+            for t in in_sample:  # a benchmark task is its own cluster
+                check.append(t)
+                clusters[t] = t
         ut = (self.state.get("unit_tests") or {}).get(cand.sha)
         return self._ab_core(self.h("incumbent"), cand, stage, rep_path, check, clusters,
-                             unit_test=ut, what="candidate", finding_id=finding_id)
+                             unit_test=ut, what="candidate", finding_id=finding_id,
+                             in_sample=in_sample)
 
     def _ab_core(self, inc: Harness, cand: Harness, stage: str, rep_path: Path, check: list[str],
                  clusters: dict, *, unit_test: dict | None, what: str,
-                 finding_id: str | None = None) -> dict:
+                 finding_id: str | None = None, in_sample: list[str] | None = None) -> dict:
         from pdrl_loop.loop import BudgetStop
 
         c = self.cfg
@@ -565,6 +731,11 @@ class FullMethodMixin:
         report = {"criteria": crit, "criteria_hash": sha256_obj(crit), "registered_at": now(),
                   "what": what, "finding_id": finding_id, "check_tasks": check,
                   "clusters": clusters, "controls": controls}
+        if in_sample:
+            report["in_sample_check_tasks"] = list(in_sample)
+            report["in_sample_note"] = ("IN-SAMPLE: these check tasks are the searched task(s) the "
+                                        "incumbent failed in mining; the jury and fixer saw their runs, "
+                                        "so their gain is not out-of-sample evidence")
         write_json(rep_path, report)
         if not check:
             dec = {"accept": False, "reason": "no fixture: the finding has no validated variant, so "
@@ -696,6 +867,7 @@ class FullMethodMixin:
                          "lower_bound": bs.get("lower_bound"), "effective_n": bs.get("effective_n"),
                          "p_gain": (d.get("permutation") or {}).get("p_gain"), "moved": d.get("moved"),
                          "failing_then_passing": (d.get("verifiable") or {}).get("failing_then_passing"),
+                         "in_sample_check_tasks": a.get("in_sample_check_tasks"),
                          "by_kind": a.get("by_kind")})
         return {
             "label": FUNCTIONAL_LABEL if self.cfg.get("split_mode") == "functional" else None,
@@ -704,7 +876,10 @@ class FullMethodMixin:
             "juries": juries,
             "staged_cases": {fid: {"case_id": r["case"]["case_id"], "expert_status": r["case"]["expert_status"],
                                    "n_variants": len(r["variants"]), "dropped": r["dropped"],
-                                   "no_fixture": r.get("no_fixture"), "finding": r.get("finding")}
+                                   "no_fixture": r.get("no_fixture"), "finding": r.get("finding"),
+                                   "fail_first": {k: (r.get("fail_first") or {}).get(k) for k in
+                                                  ("outcome", "n_screened", "n_kept", "k_screen")}
+                                   if r.get("fail_first") else None}
                              for fid, r in (st.get("staged") or {}).items()},
             "expert_status": "pending: no expert has reviewed any staged case or control",
             "controls": {"tasks": st.get("controls"), "qualification": st.get("control_qualification")},
@@ -742,13 +917,17 @@ class FullMethodMixin:
                      f"{[(f['finding_id'], f['category'], f['severity'], f['path']) for f in j.get('confirmed') or []]}")
         L += ["", f"Staged cases: {rep.get('expert_status')}."]
         for fid, s in (rep.get("staged_cases") or {}).items():
+            ffs = s.get("fail_first") or {}
             L.append(f"- {s['case_id']}: {s['n_variants']} validated variant(s), {len(s['dropped'])} dropped"
+                     + (f"; fail-first screen kept {ffs.get('n_kept')} of {ffs.get('n_screened')} "
+                        f"(k={ffs.get('k_screen')}): {ffs.get('outcome')}" if ffs else "")
                      + (f" (no fixture: {s['no_fixture']})" if s.get("no_fixture") else ""))
         L += ["", f"Controls (expert approval pending): {(rep.get('controls') or {}).get('tasks')}", "",
               "| A/B | accept | gain point | lower bound | effective n (clusters) | controls MOVED | test fails-then-passes |",
               "|---|---|---|---|---|---|---|"]
         for a in rep.get("ab") or []:
-            L.append(f"| {a['file']} | {a['accept']} | {a['point']} | {a['lower_bound']} | {a['effective_n']} | "
+            ins = f" (in-sample: {a['in_sample_check_tasks']})" if a.get("in_sample_check_tasks") else ""
+            L.append(f"| {a['file']}{ins} | {a['accept']} | {a['point']} | {a['lower_bound']} | {a['effective_n']} | "
                      f"{a['moved']} | {a['failing_then_passing']} |")
         nc = rep.get("null_checks")
         if nc:

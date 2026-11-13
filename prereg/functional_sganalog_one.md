@@ -142,3 +142,44 @@ changed.
 
 Config changes: `full_method.jury = {"grader_evidence": true}` and
 `full_method.calibration.cause_floor = 0.6`; `prereg_sha256` re-pinned to this text.
+
+## 8. Amendment 3 (2026-11-13): staged cases must fail on the incumbent first
+
+The registration in sections 1-7 (sha256 `15211107de142fd9b599591cedb282f811ca7163211c842a9c386f44b847d7ac`) ran as `sganalog-16-cf0103e` for $36.82.
+Calibration counted seats, mining confirmed findings and three candidates reached an A/B
+(`ab_report.json`, `rounds/r1c2_ab.json`, `rounds/r2c1_ab.json`). Every A/B check set was the 4
+synthesized variants of its finding, and H0 passed every one of them on every try (12 of 12
+variant runs per A/B). The gain was 0 by construction: a check set the incumbent already passes
+cannot show an improvement. The task H0 actually failed, vlm040, was never in an A/B. All three
+were rejected (gain point 0). The final (H0 60% vs H-PD 60% on vlm040, k 5) compares H0 with
+itself. Its record stands as run; it is not counted here.
+
+Diagnosis: a variant passing the SGAnalog grader on its reference netlist shows the variant is
+valid, not that the incumbent fails it. Production RLNVR / agent-eval stages a case only after it
+fails on the current version; this protocol did not.
+
+Change (method, not task), `full_method.fail_first`, on by default for the full method:
+- Fail-first screen: per confirmed finding, 12 variants are synthesized (same writer, same $0
+  grader validation and distinctness check, at most 2 calls). H0 (the incumbent) runs each valid
+  variant 3 times (stage `screen_<finding>`). A variant is kept only when the incumbent's pass
+  rate is strictly between 0 and 1 (it fails sometimes): a 3/3 variant is at the ceiling, and a
+  0/3 variant may be infeasible rather than a harness gap, so always-fail variants are not kept
+  (`keep_always_fail: false`). At most 4 are kept (staging.n_variants, so the A/B size is
+  unchanged). With fewer than 2 survivors the cause is recorded as "no harness-fixable failure
+  found for this cause": no fixer and no A/B for it. This is a recorded outcome of the check, not
+  an error. Screen runs are counted by the cost guard (a pre-check before every screen, before the
+  round-1 jury and in each later round pre-check) and in the dry run.
+- The searched task joins the A/B: when the incumbent a round mined failed vlm040, vlm040
+  is in every A/B check set of that round as its own cluster (effective n = finding cluster + 1). It
+  is in-sample: the jury and the fixer saw its runs. Each A/B report lists it under
+  `in_sample_check_tasks` with that note, and results.md marks the row in-sample.
+- k_ab 5 per arm (was 3).
+
+No floor, calibration set, control, round, candidate or final rule changed. Dry run
+(`bash scripts/run_experiment.sh sganalog plan --for functional`, $0): expected 419 agent runs,
+$80-122, cap needed $137-176; worst 651 runs, $114-179, cap needed $170-233; wall 1.2-4.2 h at
+parallel 16. The launch cap is raised to $240 (the worst case's cap need).
+
+Config changes: `k_ab = 5`; `full_method.fail_first = {"n_variants": 12, "k_screen": 3,
+"min_keep": 2, "keep_always_fail": false, "include_search_fails": true}`; `prereg_sha256`
+re-pinned to this text.
