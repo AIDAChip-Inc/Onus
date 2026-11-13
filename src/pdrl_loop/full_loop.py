@@ -172,12 +172,14 @@ def functional_counts(cfg: dict, *, n_cal: int, n_ctrl_cand: int) -> dict:
     n_in = 1 if ff and ff["include_search_fails"] else 0  # the one searched task
     nv_ab = min(nv, ff["max_keep"]) if ff else nv
     out = {}
+    mf = int(fm_get(cfg, "staging", "max_findings", default=m))
     for label, cands in (("expected", rounds), ("worst", rounds * m)):
+        n_find = rounds if label == "expected" else rounds * mf  # screens run per staged finding
         stages = {
             "search (H0 / incumbent on the task)": rounds * k_s,
             "calibration runs (H0, held aside)": n_cal * kc,
             "control qualification (H0, k_base)": n_ctrl_cand * kb,
-            "fail-first screen (incumbent on each variant, k_screen)": cands * screen,
+            "fail-first screen (incumbent on each variant, k_screen)": n_find * screen,
             "A/B (variants + controls, both arms)": cands * 2 * (nv_ab + n_in + nc) * k_ab,
             "A/A + sham-harm (both arms)": (n_aa + n_sh) * 2 * (min(nv, nc_tasks) + nc) * k_ab,
             "final (H0 vs H-PD on the task)": 2 * k_f,
@@ -415,6 +417,13 @@ class FullMethodMixin:
         n_all = len(recs)
         recs = [r for r in effective(recs) if not is_infra(r)]
         n_failed = sum(1 for r in recs if not r["passed"])
+        # the searched task(s) the incumbent that this jury mines failed (fail-first: they join
+        # this round's A/Bs even after an accept changes the incumbent mid-round)
+        self.state["search_fail_tasks"] = sorted({r["task"] for r in recs if not r["passed"]})
+        if self.fm and (not tag or tag == "r1") and n_failed:
+            # round 1 has no round pre-check: cover the jury's screens before paying for it
+            self._precheck("jury + fail-first screens", self._fm_screen_runs(),
+                           n_llm=self._fm_round_llm(), jury_usd=self._jury_usd())
         key = tag or "r1"
         if n_failed == 0:
             write_json(jpath, {"skipped": "no_failures", "mode": "findings", "n_runs": len(recs),
@@ -600,6 +609,7 @@ class FullMethodMixin:
         if len(kept) < ff["min_keep"]:
             outcome = "no_harness_fixable_failure"
             for v in kept:
+                per[v["ref"]]["kept"] = False
                 dropped.append({"vid": v.get("vid"), "ref": v["ref"],
                                 "why": f"fail-first screen: under min_keep {ff['min_keep']} survivors"})
             kept = []
@@ -616,25 +626,23 @@ class FullMethodMixin:
         if self.tracker:
             self.tracker.event(stage="screen", phase="fail_first", status=outcome, finding_id=fid,
                                n_screened=len(refs), n_kept=len(kept))
+        n_some = sum(1 for x in per.values() if 0 < x["passes"] < x["n"])
         out = {**syn, "variants": kept, "dropped": list(syn["dropped"]) + dropped, "fail_first": rec}
         if not kept:
             out["no_fixture"] = (f"no harness-fixable failure found for this cause (fail-first screen: "
-                                 f"{sum(1 for x in per.values() if x['kept'])} of {len(refs)} variants "
+                                 f"{n_some} of {len(refs)} variants "
                                  f"failed sometimes on the incumbent at k={k}, min_keep {ff['min_keep']})")
         return out
 
     def _search_fail_tasks(self) -> list[str]:
-        """The searched task(s) the current incumbent failed at least once in mining (fail-first
-        ``include_search_fails``): they join the A/B check set, in-sample."""
+        """The searched task(s) the incumbent failed at least once in this round's mining
+        (recorded by the jury; fail-first ``include_search_fails``): they join every A/B check
+        set of the round, in-sample."""
         ff = fail_first_cfg(self.cfg)
-        if not ff or not ff["include_search_fails"] or not self.runs_path.is_file():
+        if not ff or not ff["include_search_fails"]:
             return []
         search = set((self.state.get("split") or {}).get("search") or [])
-        sha = self.h("incumbent").sha
-        recs = [x for x in read_jsonl(self.runs_path)
-                if x.get("task") in search and x.get("harness_sha") == sha
-                and (x.get("stage") == "h0" or str(x.get("stage") or "").startswith("search_r"))]
-        return sorted({x["task"] for x in effective(recs) if not is_infra(x) and not x.get("passed")})
+        return [t for t in self.state.get("search_fail_tasks") or [] if t in search]
 
     # ---- breadth -----------------------------------------------------------------------------
     def _untried_findings(self, findings: list[dict], used: set) -> dict | None:

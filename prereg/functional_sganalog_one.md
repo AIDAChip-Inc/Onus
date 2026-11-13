@@ -167,10 +167,10 @@ Change (method, not task), `full_method.fail_first`, on by default for the full 
   (`keep_always_fail: false`). At most 4 are kept (staging.n_variants, so the A/B size is
   unchanged). With fewer than 2 survivors the cause is recorded as "no harness-fixable failure
   found for this cause": no fixer and no A/B for it. This is a recorded outcome of the check, not
-  an error. Screen runs are counted by the cost guard (a pre-check before every screen and in the
-  round pre-check) and in the dry run.
-- The searched task joins the A/B: when H0 (the current incumbent) failed vlm040 in mining, vlm040
-  is in every candidate's A/B check set as its own cluster (effective n = finding cluster + 1). It
+  an error. Screen runs are counted by the cost guard (a pre-check before every screen, before the
+  round-1 jury and in each later round pre-check) and in the dry run.
+- The searched task joins the A/B: when the incumbent a round mined failed vlm040, vlm040
+  is in every A/B check set of that round as its own cluster (effective n = finding cluster + 1). It
   is in-sample: the jury and the fixer saw its runs. Each A/B report lists it under
   `in_sample_check_tasks` with that note, and results.md marks the row in-sample.
 - k_ab 5 per arm (was 3).

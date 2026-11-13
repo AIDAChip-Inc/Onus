@@ -149,3 +149,20 @@ def test_functional_config_turns_fail_first_on_with_k_ab_5():
     assert d["k_ab"] == 5
     ff = fail_first_cfg(d)
     assert ff and ff["n_variants"] == 12 and ff["k_screen"] == 3 and ff["min_keep"] == 2
+
+
+def test_dry_run_screens_follow_max_findings():
+    fm = {**json.loads(json.dumps(FF_FM)), "staging": {"n_variants": 4, "max_calls": 2, "max_findings": 3}}
+    cfg = {"rounds": 2, "max_candidates": 2, "k_search": 4, "k_ab": 5, "k_final": 5, "fixer_attempts": 2,
+           "full_method": fm}
+    w = functional_counts(cfg, n_cal=6, n_ctrl_cand=4)["worst"]["agent_runs"]
+    assert w["fail-first screen (incumbent on each variant, k_screen)"] == 2 * 3 * 12 * 3
+
+
+def test_min_keep_drop_record_and_in_sample_task_of_the_mining_incumbent(tmp_path):
+    lp, _res, _out = _run(tmp_path, _FFStub(sometimes=(1,)))
+    recs = [r for r in lp.state["staged"].values() if r.get("fail_first")]
+    assert recs and all(not any(x["kept"] for x in r["fail_first"]["per_variant"].values()) for r in recs)
+    assert lp.state["search_fail_tasks"] == ["T"]
+    lp.state["incumbent"] = "H9"  # an accept mid-round must not drop the task from later A/Bs
+    assert lp._search_fail_tasks() == ["T"]
