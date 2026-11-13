@@ -48,7 +48,6 @@ from pathlib import Path
 UPSTREAM = Path.cwd()
 sys.path.insert(0, str(UPSTREAM / "scripts"))
 
-import diagnose  # noqa: E402  (ours, beside this file: pure stdlib)
 import rubric  # noqa: E402  (ours, beside this file: pure stdlib)
 import vlm_compare  # noqa: E402  (upstream)
 import vlm_eval  # noqa: E402  (upstream)
@@ -124,6 +123,8 @@ def cmd_transcription(req: dict) -> dict:
     res = vlm_compare.compare(gt, cand)
     # jury evidence only (diagnose.py): explains the same comparison, never changes the grade
     try:
+        import diagnose  # noqa: PLC0415  (ours, beside this file: pure stdlib; lazy so it can never stop a grade)
+
         res["diagnosis"] = diagnose.transcription_diagnosis(
             vlm_compare.parse(gt), vlm_compare.parse(cand), vlm_compare.is_ground)
     except Exception as exc:  # noqa: BLE001 - a diagnosis bug must never fail a grade

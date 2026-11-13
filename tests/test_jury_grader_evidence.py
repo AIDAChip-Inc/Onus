@@ -13,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from test_full_method import FM, BY_TASK, _FullStub
+from test_full_method import BY_TASK, FM, _FullStub
 
 from pdrl_bench.sganalog import diagnose
 from pdrl_loop import calibration, evidence, findings
@@ -95,6 +95,42 @@ def test_diagnosis_signatures_are_upstreams_exactly_on_the_checkout():
                 sys.modules.pop(k, None)
             else:
                 sys.modules[k] = v
+
+
+def _shim(monkeypatch, tmp_path, diagnose_mod):
+    import importlib.util
+
+    sg = REPO / "src/pdrl_bench/sganalog"
+    vc = types.ModuleType("vlm_compare")
+    vc.compare = lambda gt, cand: {"isomorphic": False, "structural": 0.5, "n_dev_cand": 5}
+    vc.parse = lambda text: GT if "REF" in text else CAND
+    vc.is_ground = _is_ground
+    ve = types.ModuleType("vlm_eval")
+    ve.FENCE = __import__("re").compile(r"```spice\n(.*?)```", __import__("re").S)
+    for name, mod in (("rubric", types.ModuleType("rubric")), ("vlm_compare", vc), ("vlm_eval", ve),
+                      ("diagnose", diagnose_mod)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    spec = importlib.util.spec_from_file_location("_sg_grader_ev", sg / "_grader.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "UPSTREAM", tmp_path)
+    (tmp_path / "gt.spice").write_text("REF netlist")
+    return mod
+
+
+def test_grader_shim_adds_the_diagnosis_and_never_fails_a_grade_on_it(monkeypatch, tmp_path):
+    g = _shim(monkeypatch, tmp_path, diagnose)
+    res = g.cmd_transcription({"gt_path": "gt.spice", "text": "```spice\nanswer\n```"})
+    assert res["isomorphic"] is False and res["diagnosis"]["n_dev"] == [4, 5]
+    broken = types.ModuleType("diagnose")
+
+    def boom(*a):
+        raise KeyError("x")
+
+    broken.transcription_diagnosis = boom
+    g2 = _shim(monkeypatch, tmp_path, broken)
+    res2 = g2.cmd_transcription({"gt_path": "gt.spice", "text": "answer"})
+    assert res2["structural"] == 0.5 and res2["diagnosis"] == {"error": "KeyError: 'x'"}
 
 
 def test_render_transcription_with_and_without_a_diagnosis():
@@ -282,5 +318,6 @@ def test_functional_config_registers_grader_evidence_and_the_amendment():
     assert (c["catch_floor"], c["kept_pass_floor"], c["min_fail"], c["min_pass"]) == (0.6, 0.6, 4, 4)
     text = (REPO / d["prereg_path"]).read_text()
     assert hashlib.sha256(text.encode()).hexdigest() == d["prereg_sha256"]
-    assert "sganalog-15-3faf476" in text and "grader evidence" in text.lower()
+    assert "sganalog-15-3faf476" in text and "the jury reads the grader's evidence" in text.lower()
+    assert "cause agreement" in text.lower() and "no floor was lowered" in text.lower()
     assert "6b1c03fc5b83380ba6bc464afc11243c47ca9772b80972aeff76d371b2ca8f66" in text  # the superseded hash
