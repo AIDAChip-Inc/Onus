@@ -65,14 +65,22 @@ def fm_get(cfg: dict, *path, default=None):
 
 
 def functional_split(ds, pool: list[str], task: str, by_task: dict, cal_tasks: list[str],
-                     n_candidates: int) -> dict:
-    """The functional split (module docstring), shared by the loop and the dry run."""
+                     n_candidates: int, expect_candidates: list[str] | None = None) -> dict:
+    """The functional split (module docstring), shared by the loop and the dry run. With
+    ``expect_candidates`` (config ``full_method.controls.expect_candidates``, the list the prereg
+    names) the drawn control candidates must be exactly that list, in order: a host whose task
+    metadata ranks them differently refuses (ValueError) instead of silently deviating."""
     if task not in pool:
         raise ValueError(f"functional task {task!r} is not oracle-valid on this host")
     always = [t for t in pool if (by_task.get(t) or {}).get("n") and
               by_task[t]["passes"] == by_task[t]["n"]]
     cal = [t for t in dict.fromkeys(cal_tasks or []) if t in pool and t != task]
     cands = ctl.nearby(ds, [task], always, n=n_candidates, exclude=cal)
+    if expect_candidates:
+        got = [x["task"] for x in cands]
+        if got != list(expect_candidates):
+            raise ValueError(f"control candidates {got} are not the registered "
+                             f"{list(expect_candidates)} (controls.expect_candidates)")
     return {
         "split": {"search": [task], "val": [], "test": [task], "protected": []},
         "calib_tasks": cal,
@@ -172,6 +180,7 @@ class FullMethodMixin:
             sp = functional_split(
                 self.ds, pool, task, by_task, self._fmv("calibration", "tasks", default=[]) or [],
                 int(self._fmv("controls", "n_candidates", default=ctl.DEFAULTS["n_candidates"])),
+                self._fmv("controls", "expect_candidates"),
             )
         except ValueError as exc:
             raise Halt(f"split (functional): {exc}", error_class="SplitMismatch") from None

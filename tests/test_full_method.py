@@ -572,6 +572,34 @@ def test_functional_config_targets_a_sometimes_fail_task_with_a_calibration_set_
     assert len(fails) + len(passes) == len(cal)
     assert len(fails) >= fm["calibration"]["min_fail"] and len(passes) >= fm["calibration"]["min_pass"]
     assert "History: the first registration (vlm043)" in (REPO / d["prereg_path"]).read_text()
+    want = fm["controls"]["expect_candidates"]
+    assert want[:2] == ["vlm021", "vlm001"] and len(want) == fm["controls"]["n_candidates"]
+    assert all(bt[t]["passes"] == bt[t]["n"] for t in want) and not set(want) & set(cal)
+    assert "`controls.expect_candidates`" in (REPO / d["prereg_path"]).read_text()
+
+
+def test_functional_split_refuses_control_candidates_other_than_the_registered_ones():
+    ds = _FullStub()
+    cal = [f"K{i}" for i in range(1, 7)]
+    got = [x["task"] for x in functional_split(ds, ds.all_ids(), "T", BY_TASK, cal, 3)["control_candidates"]]
+    assert functional_split(ds, ds.all_ids(), "T", BY_TASK, cal, 3, got)["control_candidates"]
+    with pytest.raises(ValueError, match="not the registered"):
+        functional_split(ds, ds.all_ids(), "T", BY_TASK, cal, 3, list(reversed(got)))
+
+
+def test_functional_plan_refuses_when_the_drawn_controls_are_not_the_registered_ones(tmp_path, monkeypatch):
+    import argparse
+
+    from pdrl_loop import plan_full
+
+    ds = _FullStub()
+    cfg = {"rounds": 2, "max_candidates": 2, "k_search": 4, "k_ab": 3, "k_final": 5, "fixer_attempts": 2,
+           "cap_usd": 500, "prior_h0": {"by_task": BY_TASK},
+           "full_method": {**FM, "task": "T", "controls": {**(FM.get("controls") or {}), "n_candidates": 3,
+                                                           "expect_candidates": ["X1", "X2", "X3"]}}}
+    a = argparse.Namespace(adapter="ext:stub")
+    with pytest.raises(plan_full.PlanRefused, match="not the registered"):
+        plan_full.functional_plan(a, cfg, ds, ds.all_ids(), {"source": "test"}, lo=0.1, hi=0.2, call=0.5)
 
 
 def test_cli_refuses_a_functional_split_without_the_full_method(tmp_path, capsys):

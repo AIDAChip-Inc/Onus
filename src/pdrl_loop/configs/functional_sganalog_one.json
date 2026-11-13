@@ -413,6 +413,13 @@
     "controls": {
       "n": 3,
       "n_candidates": 5,
+      "expect_candidates": [
+        "vlm021",
+        "vlm001",
+        "vlm012",
+        "vlm025",
+        "vlm018"
+      ],
       "k_base": 3,
       "max_sd": 0.1,
       "kind_by_category": {
@@ -431,5 +438,5 @@
     "est_run_min_range": "2,5"
   },
   "prereg_path": "prereg/functional_sganalog_one.md",
-  "prereg_sha256": "ed01a109c032fe7ebd70424a325e590b985a1b8982b3a2eafb31e699fff8ea2c"
+  "prereg_sha256": "6b1c03fc5b83380ba6bc464afc11243c47ca9772b80972aeff76d371b2ca8f66"
 }

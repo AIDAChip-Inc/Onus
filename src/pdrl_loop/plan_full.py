@@ -61,11 +61,16 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
         feats = None
         err = exc
     if feats is not None:
-        sp = functional_split(feats, ids, task, by_task, cal, n_cand)
+        try:
+            sp = functional_split(feats, ids, task, by_task, cal, n_cand,
+                                  fm_get(cfg, "controls", "expect_candidates"))
+        except ValueError as exc:
+            raise PlanRefused(f"functional split: {exc}") from None
     else:
         exc = err
         note = (f"control candidates not listed ({type(exc).__name__}: {exc}); the VM's dry run "
-                "lists them; counted at n_candidates")
+                "lists them and checks them against controls.expect_candidates; counted at "
+                "n_candidates")
         sp = {"calib_tasks": [t for t in cal if t in ids and t != task], "control_candidates": []}
     cnt = functional_counts(cfg, n_cal=len(sp["calib_tasks"]),
                             n_ctrl_cand=len(sp["control_candidates"]) or n_cand)

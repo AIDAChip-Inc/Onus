@@ -49,8 +49,9 @@ searched and finaled in-sample, cannot support one.
   is rendered to a schematic and graded by the SGAnalog grader at $0; a variant whose reference
   fails, or that is isomorphic to or within structural F1 0.9 of vlm040, is dropped.
 - Controls: the 5 nearest always-pass transcription tasks (same family first, then size; for
-  vlm040: vlm021 and vlm001 in the timing family, then vlm012, vlm025, vlm018 by device count)
-  run 3 times each on H0; the first 3 that pass every run (SD 0) are the controls (expert approval
+  vlm040: vlm021 and vlm001 in the timing family, then vlm012, vlm025, vlm018 by device count;
+  pinned as `controls.expect_candidates`, so a host that ranks them differently refuses the run
+  and its dry run) run 3 times each on H0; the first 3 that pass every run (SD 0) are the controls (expert approval
   pending). Rule: a control is MOVED when any rep that passed on the incumbent fails on the
   candidate; every control must be HELD. No non-inferiority margin.
 - Candidates: up to 2 per round from distinct confirmed findings with variants; the fixer's

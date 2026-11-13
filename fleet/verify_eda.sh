@@ -5,7 +5,9 @@
 # Records: $PDRL_FLEET_STORE/verify/pdrl-eda-<utc>/ (VM copies under /srv/pdrl-runs/_oracle_all etc.).
 #   bash verify_eda.sh [NAME]     (default pdrl-eda; run after provision_vm.sh)
 # Exit 0 only when every step passed; otherwise 1, after a closing "verify_eda: FAILED ..." line
-# naming each failed step (a grade-parallel pass whose verdicts differ from the serial pass counts).
+# naming each failed step (a grade-parallel pass whose verdicts differ from the serial pass counts;
+# a failed record sync counts; the per-adapter cage_check.sh record sync stays best effort).
+# A failed ship_code exits 3 before any step.
 # Model keys are not needed (verify runs before push_keys.sh; the cage probes skip the key check).
 set -uo pipefail
 source "$(dirname "$0")/common.sh"
@@ -23,7 +25,7 @@ done
 for a in sganalog analogcoder; do
   R="$PDRL_REMOTE_RUNS/_cage_tools/$a-$T"
   vssh "$N" "bash ~/pdrl/fleet/remote/cage_tools_probe.sh ext:$a $R" > "$OUTD/cage_tools_$a.log" 2>&1; rc=$?; echo "cage_tools $a rc=$rc"; step "cage_tools $a" $rc
-  mkdir -p "$OUTD/cage_tools_$a"; rsync -a -e "$RSYNC_E" --exclude ws --exclude task "$(remote "$N"):$R/" "$OUTD/cage_tools_$a/"
+  mkdir -p "$OUTD/cage_tools_$a"; rsync -a -e "$RSYNC_E" --exclude ws --exclude task "$(remote "$N"):$R/" "$OUTD/cage_tools_$a/"; step "sync cage_tools $a" $?
 done
 # sganalog / analogcoder grade one at a time whatever --workers says (GRADE_CONCURRENCY; the
 # serial reference); the grade-parallel pass below re-checks them with nproc slots
@@ -45,11 +47,11 @@ for a in sganalog analogcoder; do
   [[ $rc -ne 0 || "$ident" == true ]] || FAILED+=("grade_parallel $a verdicts_identical=${ident:-unknown}")
   echo "grade_parallel $a rc=$rc verdicts_identical=${ident:-unknown} $(tail -1 "$OUTD/oracle_grade_parallel_$a.log" | cut -c1-400)"
 done
-mkdir -p "$OUTD/oracle"; rsync -a -e "$RSYNC_E" --exclude 'work_*' "$(remote "$N"):$R/" "$OUTD/oracle/"
+mkdir -p "$OUTD/oracle"; rsync -a -e "$RSYNC_E" --exclude 'work_*' "$(remote "$N"):$R/" "$OUTD/oracle/"; step "sync oracle" $?
 ORACLE_DIR="$R"   # R is reused below; keep the oracle dir for the closing hint
 R="$PDRL_REMOTE_RUNS/_ac_diag/$T"
 vssh "$N" "bash ~/pdrl/fleet/remote/cage_analogcoder_diag.sh $R p19 p23 p24 p6" > "$OUTD/ac_diag.log" 2>&1; rc=$?; echo "ac_diag rc=$rc"; step ac_diag $rc
-mkdir -p "$OUTD/ac_diag"; rsync -a -e "$RSYNC_E" "$(remote "$N"):$R/" "$OUTD/ac_diag/"
+mkdir -p "$OUTD/ac_diag"; rsync -a -e "$RSYNC_E" "$(remote "$N"):$R/" "$OUTD/ac_diag/"; step "sync ac_diag" $?
 echo "OUTD=$OUTD"
 echo "oracle files for dryrun_vm.sh / --oracle-run: PDRL_ORACLE_DIR=$ORACLE_DIR"
 if [[ ${#FAILED[@]} -gt 0 ]]; then
