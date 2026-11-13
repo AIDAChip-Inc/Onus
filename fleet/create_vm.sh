@@ -52,6 +52,9 @@ G compute disks add-labels "$NAME" --zone "$ZONE" --labels="$PDRL_LABELS,kind=$K
 IP="$(G compute instances describe "$NAME" --zone "$ZONE" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')"
 IMG="$(G compute disks describe "$NAME" --zone "$ZONE" --format='value(sourceImage.basename())')"
 echo "$IP" > "$PDRL_VMS/$NAME.ip"
+# GCE reuses ephemeral IPs: a key pinned for an earlier (deleted) VM on this IP would fail strict
+# checking. The VM was created just above, so drop any old pin and let accept-new learn the new key.
+[[ -f "$KNOWN" ]] && ssh-keygen -R "$IP" -f "$KNOWN" >/dev/null 2>&1 || true
 jq -n --arg name "$NAME" --arg zone "$ZONE" --arg mt "$MT" --arg kind "$KIND" --arg ip "$IP" --arg img "$IMG" \
   --arg disk "$DISK" --arg dtype "$DISK_TYPE" --arg net "$PDRL_NET/$PDRL_SUBNET" --arg labels "$PDRL_LABELS,kind=$KIND" --arg t "$(date -u +%FT%TZ)" \
   --arg deadman "shutdown -h +$PDRL_DEADMAN_MIN on boot; max-run-duration=${PDRL_MAX_RUN_DURATION:-off} (DELETE)" \

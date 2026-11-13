@@ -153,10 +153,10 @@ file (each seat's answer status).
 
 | Config | Status | Design | Cap | Spend | Time |
 |---|---|---|---|---|---|
-| `functional_sganalog_one` | registered as a functional check (`prereg/functional_sganalog_one.md`, sha256 pinned); not run | task vlm043 searched and finaled (in-sample, no claim); 11 calibration tasks; 5 control candidates -> 3 controls; 4 variants per finding; up to 2 candidates x 2 rounds; A/A + sham-harm; k_ab 3, k_final 5; `parallel` 16 | 135 (dry run: cap needed up to $132.24) | ~$43-77 | ~1-2.5 h + VM setup |
+| `functional_sganalog_one` | registered as a functional check (`prereg/functional_sganalog_one.md`, sha256 pinned); retargeted from vlm043 to vlm040 (prereg section 6: vlm043 passed every try of `sganalog-13-4854c4d`, so nothing past the search ran); not run on vlm040 | task vlm040 (PFD, 3 passes in 7) searched and finaled (in-sample, no claim); 14 calibration tasks (8 always-fail, 6 always-pass); 5 registered control candidates (`controls.expect_candidates`: vlm021, vlm001 same family, then vlm012, vlm025, vlm018; a host drawing others refuses) -> 3 controls; 4 variants per finding; up to 2 candidates x 2 rounds; A/A + sham-harm; k_ab 3, k_final 5; `parallel` 16 | 160 (dry run: cap needed up to $155.40) | ~$56-102 | ~1-2.5 h + VM setup |
 
-`bash scripts/run_experiment.sh sganalog plan --for functional --cap 135` prints the plan;
-`bash scripts/run_experiment.sh sganalog functional --cap 135 --yes-spend` launches it.
+`bash scripts/run_experiment.sh sganalog plan --for functional --cap 160` prints the plan;
+`bash scripts/run_experiment.sh sganalog functional --cap 160 --yes-spend` launches it.
 
 ## Parallel tries
 

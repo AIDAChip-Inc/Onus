@@ -13,7 +13,8 @@ exec > >(tee -a "$LOG") 2>&1
 echo "== provision $NAME ($KIND) $(date -u +%FT%TZ)"
 # ssh comes up after boot (ssh's own ConnectionAttempts cover "connection refused"). Right after
 # boot the run user's key may not be installed yet, so the first login can be refused with
-# "Permission denied (publickey)": retry that case only, a bounded number of times.
+# "Permission denied (publickey)", and a slow boot (pd-standard disk) can time out in the banner
+# exchange: retry those two cases only, a bounded number of times.
 first_ssh() {
   local i out rc
   for i in 1 2 3 4 5 6; do
@@ -21,8 +22,9 @@ first_ssh() {
       'echo ssh-ok; uname -a; cat /etc/os-release | head -2' 2>&1)" && rc=0 || rc=$?
     echo "$out"
     [[ $rc -eq 0 ]] && return 0
-    grep -q 'Permission denied (publickey' <<<"$out" || return $rc
-    echo "first ssh: publickey refused (attempt $i/6; the guest may still be adding the run user), retrying in 20 s"
+    # a slow boot (pd-standard disk) can also time out in the banner exchange: retry that too
+    grep -q -E 'Permission denied \(publickey|timed out' <<<"$out" || return $rc
+    echo "first ssh: refused or timed out (attempt $i/6; the guest may still be booting or adding the run user), retrying in 20 s"
     sleep 20
   done
   return 255

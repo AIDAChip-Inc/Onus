@@ -17,18 +17,26 @@ searched and finaled in-sample, cannot support one.
 - Agent: bare `claude -p` in the Linux cage, `claude-opus-5-5`, effort high, run ceiling $0.75,
   1800 s, 60 turns. H0 = the neutral system prompt.
 - Benchmark: SGAnalog (Apache-2.0, pinned `ebd7e694b79cbe8475c42bd41cf4620c5d537a0f`).
-- Task: `vlm043` (transcription, small tier, 10 devices, a two-stage CMOS op-amp). Prior H0
-  record: the 2026-11-11 screen `sganalog-12-e34d752`, 1 pass in 2. Chosen from the three
-  sometimes-fail tasks (vlm003, vlm043, vlm050) because its circuit family (amplifiers) has the
-  most always-pass neighbours to serve as controls (vlm042, vlm058, vlm048, vlm010, vlm026, vlm038),
-  op-amps have many natural variants for synthesis, and it is cheap ($0.054 per try); vlm003 is
-  54 devices at $0.36 per try, and vlm050's charge-pump family has no always-pass neighbour.
+- Task: `vlm040` (transcription, 32 devices, a phase-frequency detector; timing family).
+  Prior H0 record (`prior_h0`, summed): the 2026-11-11 screen `sganalog-12-e34d752` (0 passes in
+  2) plus the 2026-11-12 re-screen `sganalog-14-4854c4d` (k=5 on the 21 tasks with headroom in
+  -12; 3 passes in 5): 3 passes in 7. It is the task that both fails and passes most evenly, so
+  the jury has failures to mine and the final has room to move. Chosen over the other
+  sometimes-fail task, vlm050 (5 in 7), because vlm050's charge-pump family has no always-pass
+  neighbour to serve as a control (vlm062-vlm065 never pass), while vlm040 has two in its own
+  family: vlm021 (another 32-device PFD, 2 in 2) and vlm001 (a phase equaliser, 8 devices, 2 in
+  2). PFDs have many natural variants for synthesis (DFF-based, TSPC, with or without a reset
+  delay) and fit the transcription variant path. Cost: $0.163 per try (max $0.193), about 2 min.
+  vlm003 and vlm043 passed every re-screen try (6 in 7 each) and are not used.
 
 ## 3. Method (config `full_method`)
 
-- Search: H0 on vlm043 at k_search 4 (round 1), the incumbent at 4 (round 2).
-- Calibration (held aside, never searched, checked or finaled): H0 once on 6 always-fail and 5
-  always-pass transcription tasks (`calibration.tasks`). Each seat gives a pass/fail verdict per
+- Search: H0 on vlm040 at k_search 4 (round 1), the incumbent at 4 (round 2).
+- Calibration (held aside, never searched, checked or finaled): H0 once on 8 always-fail
+  transcription tasks (0 passes in 7 each: vlm006, vlm019, vlm020, vlm031, vlm033, vlm046, vlm055,
+  vlm062) and 6 always-pass ones (2 in 2 each: vlm002, vlm004, vlm005, vlm013, vlm022, vlm029)
+  (`calibration.tasks`). vlm001 moved out of this set (it was here for vlm043) to serve as a
+  same-family control; vlm040, vlm050 and every control candidate are outside it. Each seat gives a pass/fail verdict per
   run on the stripped view with the outcome hidden. Floors fixed here: catch rate >= 0.6 and
   kept-pass rate >= 0.6 with at least 4 failed and 4 passed runs; Wilson 95% intervals reported.
   Only calibrated seats count toward findings.
@@ -39,9 +47,11 @@ searched and finaled in-sample, cannot support one.
 - Staging: each confirmed finding is staged as a case (expert status pending; no expert review
   in this run) and 4 variants are synthesized (at most 2 calls); each variant's reference netlist
   is rendered to a schematic and graded by the SGAnalog grader at $0; a variant whose reference
-  fails, or that is isomorphic to or within structural F1 0.9 of vlm043, is dropped.
-- Controls: the 5 nearest always-pass transcription tasks (same family first, then size) run 3
-  times each on H0; the first 3 that pass every run (SD 0) are the controls (expert approval
+  fails, or that is isomorphic to or within structural F1 0.9 of vlm040, is dropped.
+- Controls: the 5 nearest always-pass transcription tasks (same family first, then size; for
+  vlm040: vlm021 and vlm001 in the timing family, then vlm012, vlm025, vlm018 by device count;
+  pinned as `controls.expect_candidates`, so a host that ranks them differently refuses the run
+  and its dry run) run 3 times each on H0; the first 3 that pass every run (SD 0) are the controls (expert approval
   pending). Rule: a control is MOVED when any rep that passed on the incumbent fails on the
   candidate; every control must be HELD. No non-inferiority margin.
 - Candidates: up to 2 per round from distinct confirmed findings with variants; the fixer's
@@ -55,7 +65,7 @@ searched and finaled in-sample, cannot support one.
   3 or later, so at this cap it never ends the search early.
 - A/A (candidate = incumbent) and sham-harm (the incumbent plus a deliberately harmful
   instruction) once each, through the same dispose step, on up to 4 variants plus the controls.
-- Final: H0 vs H-PD on vlm043, k_final 5 per arm. Reported per task kind (transcription: exact
+- Final: H0 vs H-PD on vlm040, k_final 5 per arm. Reported per task kind (transcription: exact
   iso and structural F1), labelled FUNCTIONAL CHECK.
 
 ## 4. What counts as the check passing
@@ -68,3 +78,14 @@ rejected. Any accept/reject outcome of the real candidates is acceptable for thi
 
 Hard cap from the dry run (`bash scripts/run_experiment.sh sganalog plan --for functional`),
 given by the user before launch. Parallel tries 16.
+
+## 6. History: the first registration (vlm043) and why it was replaced
+
+This document was first registered (sha256 `8a11f3a1cb49429af334081a70e6acc87f223581e4ed0f4d03c0fe3dfd4f345e`)
+with task vlm043 (1 pass in 2 on `sganalog-12-e34d752`). That run, `sganalog-13-4854c4d`, passed
+vlm043 on every try, so there was no failure, no jury, no finding and no candidate: no part of
+the method past the search was exercised. Its record stands as run; it is not counted here. The
+21 tasks with headroom were then re-screened at k=5 (`sganalog-14-4854c4d`, $10.70): vlm040 3/5,
+vlm050 4/5, vlm003 5/5, vlm043 5/5, the other 17 0/5. This amendment retargets the check to
+vlm040 (section 2), takes the summed -12 and -14 record as the prior, and re-pins the hash in
+the config. Nothing else in the method changed.
