@@ -26,7 +26,7 @@ bubblewrap with:
       never enters the cage (env, /proc, files): the agent cannot read it. Only the
       endpoints the CLI uses pass (``ALLOWED_HTTP``); with no host key only the free
       ``GET /v1/models`` goes upstream, unauthenticated (the keyless verify probe's 401),
-      and every other request is answered 502; every /v1/messages response is
+      and every other allowed endpoint is answered 502; every /v1/messages response is
       metered from its ``usage`` and, with a profile ``budget_usd``, a new call is refused
       once the metered spend reaches it, so a caged process calling the proxy directly
       cannot spend past the run budget (the run's reservation covers the last call);
