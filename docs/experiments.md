@@ -25,7 +25,7 @@ bash scripts/run_experiment.sh BENCHMARK KIND [--cap USD --yes-spend] [--task-li
 
 BENCHMARK is `verilogeval`, `rtllm`, `cvdp`, `sganalog`, `analogcoder` (EDA VM,
 n2-standard-16; n2-standard-32 when the run has parallel tries, see below) or `tb`
-(Terminal-Bench 2.1, Docker VM, n2-standard-8) or `swebench` (SWE-bench Verified through
+(Terminal-Bench 2.1, Docker VM, n2-standard-8; n2-standard-16 + 200 GB with parallel tries) or `swebench` (SWE-bench Verified through
 harbor's `swebench-verified@1.0` registry dataset: adapter `tb:swebench-verified`, the same
 Docker VM and runner, pin `src/pdrl_loop/swe_pin.json`). `--machine TYPE` (or
 `PDRL_MACHINE_TYPE`) overrides the machine type.
@@ -202,9 +202,21 @@ wall time only:
 - The analog stage-0 cage tool probe runs once (under a lock). A failed probe now fails every
   later try at $0, serial runs included; before this change an infra retry after a failed probe
   went ahead without a verified cage.
-- A runner that does not declare itself parallel-safe (product-agent plugins, Terminal-Bench)
-  runs serial whatever N says (recorded as a `parallel` event; the manifest records
-  `parallel` and `grade_slots`).
+- **Terminal-Bench / SWE-bench Verified (harbor).** The harbor runner is parallel-safe: each
+  try is its own `harbor run` process with a unique job dir, Docker compose project and cost
+  reservation. The host bounds N: 2 vCPU, 6 GB RAM (after 4 GB kept for the host) and 15 GB
+  free Docker disk per try (`adapters/tb.py` `host_try_slots`); the loop runs min(N, slots)
+  and records a `parallel` event with status `clamped` when it lowers N. A tb / swebench run
+  with N > 1 gets an n2-standard-16 with a 200 GB disk (8 slots). Tries of one task share its
+  image, which harbor deletes after each trial (its default; disk use stays at the tries in flight; Docker refuses while another try's container
+  uses it; a try whose image vanished before its container started fails before any model
+  call, settled at $0 and retried as an infra failure). `fleet/verify_tb.sh` with
+  `PDRL_ORACLE_PARALLEL=N` (set by `run_experiment.sh`) runs min(N, slots) concurrent oracle tries of one
+  task and prints `tb_parallel n=N all_passed=true|false`; a paid parallel run launches only
+  when it is `true`.
+- A runner that does not declare itself parallel-safe (product-agent plugins) runs serial
+  whatever N says (recorded as a `parallel` event; the manifest records `parallel` and
+  `grade_slots`).
 
 ## Outputs, results and comparison
 

@@ -40,5 +40,38 @@ for t in "${T[@]}"; do
     '{task:$task, rc:$rc, reward:(if $reward=="" then null else ($reward|tonumber) end), secs:$secs,
       dataset_spec:$spec, dataset_ref:(if $ref=="" then null else $ref end), pin_ok:($ref==$pin)}' | tee -a "$OUT/oracle.jsonl"
 done
+# PDRL_ORACLE_PARALLEL=N > 1: concurrent oracle tries of the first passing task, each its own
+# harbor process and job (the loop's parallel tries: shared task image, overlapping deletes). As
+# many as the loop will run here: min(N, host_try_slots()) (the loop clamps to the same bound).
+PN="${PDRL_ORACLE_PARALLEL:-1}"
+if [ "$PN" -gt 1 ]; then
+  pt=$(jq -r 'select((.reward // 0) >= 1) | .task' "$OUT/oracle.jsonl" | head -1)
+  slots=$(cd ~/pdrl/loop && "$PDRL_PY" -c "from pdrl_loop.adapters.tb import host_try_slots as s; print(s())" 2>>"$OUT/parallel.log")
+  ptid=""
+  [ -n "$pt" ] && ptid=$(cd ~/pdrl/loop && "$PDRL_PY" -c "import sys; from pdrl_loop.adapters.tb import harbor_dataset as h, tb_id; print(tb_id(sys.argv[2], h(sys.argv[1]).task_org))" "$SPEC" "$pt" 2>>"$OUT/parallel.log")
+  if [ -z "$pt" ]; then
+    echo "tb_parallel n=$PN all_passed=false (no oracle-passing task)"
+  elif [ -z "$ptid" ] || ! [ "${slots:-x}" -ge 1 ] 2>/dev/null; then
+    echo "tb_parallel n=$PN all_passed=false (task-id or host-slot resolution failed: $OUT/parallel.log)"
+  else
+    RN=$(( PN < slots ? PN : slots ))
+    for i in $(seq 1 "$RN"); do
+      harbor run -d "$SPEC" -i "$ptid" -a oracle -k 1 -n 1 -o "$OUT/jobs" \
+        --job-name "par-$i-$pt" -y -q < /dev/null > "$OUT/par-$i-$pt.log" 2>&1 &
+    done
+    wait
+    ok=0
+    for i in $(seq 1 "$RN"); do
+      r=$(cd ~/pdrl/loop && "$PDRL_PY" -c "import sys; from pdrl_loop.adapters.tb import _job_reward as r; v=r(__import__('pathlib').Path(sys.argv[1])); print('' if v is None else v)" "$OUT/jobs/par-$i-$pt" 2>>"$OUT/par-$i-$pt.log")
+      echo "{\"task\":\"$pt\",\"try\":$i,\"reward\":\"${r:-}\"}" >> "$OUT/parallel.jsonl"
+      awk "BEGIN{exit !(\"${r:-0}\" + 0 >= 1)}" && ok=$((ok + 1))
+    done
+    if [ "$ok" -eq "$RN" ]; then
+      echo "tb_parallel n=$PN all_passed=true ran=$RN slots=$slots task=$pt"
+    else
+      echo "tb_parallel n=$PN all_passed=false passed=$ok ran=$RN slots=$slots task=$pt"
+    fi
+  fi
+fi
 docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' > "$OUT/docker_images.txt"
 echo TB_ORACLE_DONE

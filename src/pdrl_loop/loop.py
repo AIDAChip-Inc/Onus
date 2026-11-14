@@ -33,6 +33,7 @@ import json
 import os
 import platform
 import random
+import shutil
 import sys
 import threading
 import time
@@ -577,6 +578,13 @@ def _keep_attempt_files(rec: dict, attempt: int) -> None:
             sess.append(str(q))
     if sess:
         rec["transcript_session"] = sess
+    d = rec.get("grader_log_dir")  # harbor: the trial's verifier output, a directory
+    if d and Path(d).is_dir():
+        q = Path(f"{d}.infra{attempt}")
+        if q.exists():
+            shutil.rmtree(q)
+        Path(d).replace(q)
+        rec["grader_log_dir"] = str(q)
 
 
 class _PreCallError(Exception):
@@ -753,6 +761,21 @@ class Loop(FullMethodMixin):
                     reason=f"runner {type(self.runner).__name__} is not parallel-safe",
                 )
             return 1
+        # a runner bounded by its host (harbor: CPU / RAM / Docker disk per try) caps it (event)
+        cap = getattr(self.runner, "max_parallel", None)
+        if n > 1 and callable(cap):
+            m = max(1, int(cap()))
+            if m < n:
+                if self.tracker:
+                    self.tracker.event(
+                        stage="setup",
+                        phase="parallel",
+                        status="clamped",
+                        parallel_requested=n,
+                        parallel=m,
+                        reason=f"runner {type(self.runner).__name__}: host holds {m} tries",
+                    )
+                return m
         return n
 
     def _resolve_grade_slots(self) -> int | None:

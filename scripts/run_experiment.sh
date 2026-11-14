@@ -26,9 +26,11 @@
 #                    instance ids (required for swebench; src/pdrl_loop/configs/swe_pool_screen.txt)
 #   --oracle FILE    plan only: oracle file (default results/oracle_2026-11-11/oracle_<b>.json)
 #   --keep-vm        do not tear the VM down at the end (default: sync, delete, verify)
-#   --machine TYPE   GCE machine type (default: n2-standard-16 EDA, n2-standard-8 TB; an EDA run
-#                    with parallel tries, config "parallel" or "-- --parallel N" > 1, gets
-#                    n2-standard-32; env PDRL_MACHINE_TYPE also overrides)
+#   --machine TYPE   GCE machine type (default: n2-standard-16 EDA, n2-standard-8 TB; a run with
+#                    parallel tries, config "parallel" or "-- --parallel N" > 1, gets
+#                    n2-standard-32 (EDA) or n2-standard-16 + a 200 GB disk (tb / swebench: 2 vCPU,
+#                    6 GB RAM, 15 GB Docker disk per try, adapters/tb.py host_try_slots = 8);
+#                    env PDRL_MACHINE_TYPE also overrides)
 #   --print-only     print every step's command and exit 0 (no cloud call, no spend)
 #
 # Paid path: net_fw -> create_vm -> provision_vm -> push_keys -> api_preflight -> verify ($0)
@@ -134,7 +136,12 @@ if [[ -n "$MACHINE" ]]; then
   MT="$MACHINE"
 elif [[ "$VMKIND" == eda && "$PAR" -gt 1 ]]; then
   MT=n2-standard-32
+elif [[ "$VMKIND" == tb && "$PAR" -gt 1 ]]; then
+  MT=n2-standard-16
 fi
+# tb / swebench with parallel tries: one task image + container layer per try in flight
+DISK=100
+[[ "$VMKIND" == tb && "$PAR" -gt 1 ]] && DISK=200
 
 say() { printf '+'; printf ' %q' "$@"; printf '\n'; }
 run() { say "$@"; [[ $PRINT -eq 1 ]] || "$@"; }
@@ -174,7 +181,7 @@ else
   export PDRL_PURPOSE=verify
 fi
 run bash "$F/net_fw.sh"
-run bash "$F/create_vm.sh" "$VM" "$VMKIND" "$MT" "${PDRL_ZONE:-us-west1-b}" 100
+run bash "$F/create_vm.sh" "$VM" "$VMKIND" "$MT" "${PDRL_ZONE:-us-west1-b}" "$DISK"
 CREATED=1
 run bash "$F/provision_vm.sh" "$VM"
 
@@ -187,7 +194,9 @@ if [[ "$VMKIND" == eda ]]; then
     bash "$F/verify_eda.sh" "$VM" 2>&1 | tee "$VERIFY_LOG" || die "verify failed on $VM: $(verify_why); not launching"
   fi
 else
-  say bash "$F/verify_tb.sh" "$VM" "${POOL:-}"
+  # parallel tries: verify also runs PAR concurrent oracle tries of one task (tb_oracle.sh)
+  export PDRL_ORACLE_PARALLEL="$PAR"
+  say env PDRL_ORACLE_PARALLEL="$PAR" bash "$F/verify_tb.sh" "$VM" "${POOL:-}"
   if [[ $PRINT -eq 0 ]]; then
     bash "$F/verify_tb.sh" "$VM" ${POOL:+"$POOL"} 2>&1 | tee "$VERIFY_LOG" || die "verify failed on $VM: $(verify_why); not launching"
   fi
@@ -198,6 +207,12 @@ fi
 if [[ "$PAR" -gt 1 && $PRINT -eq 0 && ( "$BENCH" == sganalog || "$BENCH" == analogcoder ) ]]; then
   grep -q "^grade_parallel $BENCH rc=0 verdicts_identical=true" "$VERIFY_LOG" \
     || die "refused: parallel $PAR needs identical grade-parallel oracle verdicts for $BENCH (verify_eda.sh: $(grep "^grade_parallel $BENCH" "$VERIFY_LOG" | cut -c1-200)); not launching"
+fi
+
+# Parallel harbor tries: only when this VM's concurrent oracle tries of one task all passed
+if [[ "$PAR" -gt 1 && $PRINT -eq 0 && "$VMKIND" == tb ]]; then
+  grep -q "^tb_parallel n=$PAR all_passed=true" "$VERIFY_LOG" \
+    || die "refused: parallel $PAR needs $PAR concurrent oracle tries passing on $VM (verify_tb.sh: $(grep '^tb_parallel' "$VERIFY_LOG" | cut -c1-200)); not launching"
 fi
 
 run bash "$F/push_keys.sh" "$VM"

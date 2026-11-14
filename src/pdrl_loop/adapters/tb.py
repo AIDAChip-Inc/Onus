@@ -28,6 +28,20 @@ profile sets the task-id prefix harbor needs, the pin file (``tb_pin.json`` /
 transcript strip patterns. ``tb`` (or ``tb:<terminal-bench spec>``) is Terminal-Bench 2.1;
 ``tb:swebench-verified`` is SWE-bench Verified from harbor's dataset registry (bare instance ids,
 pinned by name@version plus the harbor-datasets git commit every trial records).
+
+Parallel tries (Loop ``parallel``): every harbor run is its own process with its own job dir (a
+unique job name), its own Docker compose project and its own reservation in the thread-safe
+CostGuard, so the runner is ``parallel_safe``. Tries of one task share that task's image. harbor
+0.25 deletes a trial's environment, images included, when the trial ends (its default
+``--delete``; the 2026-11-13 SWE oracle VMs listed no Docker image after their oracle runs,
+``docker_images.txt``), so disk use stays at the tries in flight and does not grow over a run.
+Docker refuses that delete while another try's container still uses the image, and a try whose
+image went away before its container started fails before any model call (settled at $0,
+retried as an infra failure). ``host_try_slots`` caps how many tries the host holds at once
+(CPU, RAM and free Docker disk per try: ``TRY_CPUS``, ``TRY_MEM_GB``, ``TRY_DISK_GB``, decimal
+GB); the loop runs ``min(parallel, slots)``, read once at start (disk use does not grow, see
+above). fleet/verify_tb.sh runs min(N, slots) concurrent oracle tries of one task on the VM
+before a parallel run launches.
 """
 
 from __future__ import annotations
@@ -38,6 +52,7 @@ import random
 import shutil
 import subprocess
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +74,45 @@ SWE_EXTRA_STRIP = TB_EXTRA_STRIP + [
 
 
 DEFAULT_CLI_VERSION = "2.1.280"
+
+#: what one concurrent harbor try holds on the host (sized for SWE-bench Verified, the larger
+#: images: a repo checkout with its conda env, ~2-8 GB unpacked, plus the test run and the
+#: Claude Code CLI in the container; Terminal-Bench tasks are smaller)
+TRY_CPUS = 2
+TRY_MEM_GB = 6.0
+TRY_DISK_GB = 15.0
+#: RAM kept for the OS, Docker and the loop itself
+HOST_RESERVE_MEM_GB = 4.0
+
+
+def _host_mem_gb() -> float:
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+    except (ValueError, OSError, AttributeError):
+        return 0.0
+
+
+def _docker_free_gb() -> float:
+    root = "/var/lib/docker" if os.path.isdir("/var/lib/docker") else "/"
+    try:
+        return shutil.disk_usage(root).free / 1e9
+    except OSError:
+        return 0.0
+
+
+def host_try_slots(
+    cpus: int | None = None, mem_gb: float | None = None, free_gb: float | None = None
+) -> int:
+    """How many harbor tries this host holds at once: min over CPU (``TRY_CPUS`` each), RAM
+    (``TRY_MEM_GB`` each after ``HOST_RESERVE_MEM_GB``) and free Docker disk (``TRY_DISK_GB``
+    each); at least 1. An n2-standard-16 with a 200 GB disk gives 8; an n2-standard-8, 4."""
+    cpus = (os.cpu_count() or 1) if cpus is None else cpus
+    mem_gb = _host_mem_gb() if mem_gb is None else mem_gb
+    free_gb = _docker_free_gb() if free_gb is None else free_gb
+    by_cpu = int(cpus) // TRY_CPUS
+    by_mem = int(max(0.0, mem_gb - HOST_RESERVE_MEM_GB) // TRY_MEM_GB)
+    by_disk = int(max(0.0, free_gb) // TRY_DISK_GB)
+    return max(1, min(by_cpu, by_mem, by_disk))
 TB_ORG = "terminal-bench"
 
 
@@ -340,6 +394,8 @@ def _job_agent_info(job_dir: Path) -> dict:
 
 class FakeTBRunner:
     driver = "fake"
+    #: runs may overlap (Loop ``parallel``): pure function of its arguments, per-run files
+    parallel_safe = True
 
     def __init__(self, ds, out, seed):
         self.ds, self.out, self.seed = ds, Path(out), seed
@@ -440,6 +496,8 @@ class FakeTBRunner:
 
 class HarborRunner:
     driver = "harbor-claude-code"
+    #: runs may overlap (Loop ``parallel``): one harbor process, job dir and reservation per run
+    parallel_safe = True
 
     def __init__(
         self, ds: TerminalBench, out: Path, guard: CostGuard, cfg: dict
@@ -449,6 +507,10 @@ class HarborRunner:
         #: set by the loop before the final stage: the FIXED per-run ceiling of every final
         #: run, both arms (Loop._final_budget; cost.run_budget)
         self.final_run_budget_usd: float | None = None
+
+    def max_parallel(self) -> int:
+        """Tries this host holds at once (the loop runs min(parallel, this))."""
+        return host_try_slots()
 
     def build_cmd(
         self,
@@ -516,7 +578,9 @@ class HarborRunner:
         return cmd
 
     def run(self, ref, harness, *, stage, arm, rep):
-        job = safe(f"{stage}-{arm}-{ref}-r{rep}-{int(time.time())}")
+        # unique per try: overlapping tries (and an infra retry in the same second) never share a job dir
+        # (the suffix after safe()'s 120-char cut, so a long task id never truncates it away)
+        job = safe(f"{stage}-{arm}-{ref}-r{rep}-{int(time.time())}")[:100] + f"-{uuid.uuid4().hex[:8]}"
         jobs = Path(self.cfg["work_root"]) / "jobs"
         model = self.cfg["model"]
         route = route_for(self.cfg, stage)
