@@ -208,10 +208,10 @@ wall time only:
   free Docker disk per try (`adapters/tb.py` `host_try_slots`); the loop runs min(N, slots)
   and records a `parallel` event with status `clamped` when it lowers N. A tb / swebench run
   with N > 1 gets an n2-standard-16 with a 200 GB disk (8 slots). Tries of one task share its
-  image, which harbor deletes after each trial (Docker refuses while another try's container
+  image, which harbor deletes after each trial (its default; disk use stays at the tries in flight; Docker refuses while another try's container
   uses it; a try whose image vanished before its container started fails before any model
   call, settled at $0 and retried as an infra failure). `fleet/verify_tb.sh` with
-  `PDRL_ORACLE_PARALLEL=N` (set by `run_experiment.sh`) runs N concurrent oracle tries of one
+  `PDRL_ORACLE_PARALLEL=N` (set by `run_experiment.sh`) runs min(N, slots) concurrent oracle tries of one
   task and prints `tb_parallel n=N all_passed=true|false`; a paid parallel run launches only
   when it is `true`.
 - A runner that does not declare itself parallel-safe (product-agent plugins) runs serial

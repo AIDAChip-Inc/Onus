@@ -240,3 +240,102 @@ def test_verify_tb_fails_without_a_passing_parallel_oracle_line(tmp_path):
                        capture_output=True, text=True, env=env, timeout=60)  # fmt: skip
     assert "PDRL_ORACLE_PARALLEL=3 PDRL_TB_PIN=swe_pin.json" in (tmp_path / "ssh.log").read_text()
     assert p.returncode == 1 and "tb_parallel: tb_parallel n=3 all_passed=false" in p.stdout
+
+
+# ---- review round 1 ----------------------------------------------------------------------------
+def _oracle_home(tmp_path: Path) -> tuple[Path, dict]:
+    """A fake VM home for fleet/remote/tb_oracle.sh: ~/pdrl/{box_env.sh, loop -> src,
+    fleet/remote} and a harbor stub that writes a passing trial on the pinned commit."""
+    home = tmp_path / "home"
+    pdrl = home / "pdrl"
+    (pdrl / "fleet" / "remote").mkdir(parents=True)
+    shutil.copy(REPO / "fleet" / "remote" / "tb_oracle.sh", pdrl / "fleet" / "remote" / "tb_oracle.sh")
+    (pdrl / "loop").symlink_to(REPO / "src")
+    (pdrl / "box_env.sh").write_text(f'export PDRL_PY="{sys.executable}"\n')
+    pin = json.loads((REPO / "src" / "pdrl_loop" / "swe_pin.json").read_text())
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "harbor").write_text(
+        "#!/bin/bash\n"
+        'while [ $# -gt 0 ]; do case "$1" in -o) O="$2"; shift 2;; --job-name) J="$2"; shift 2;; *) shift;; esac; done\n'
+        'mkdir -p "$O/$J/t"; echo started >> "$HARBOR_LOG"; sleep 0.3\n'
+        'R=1.0; [[ -n "${FAIL_JOB:-}" && "$J" == "$FAIL_JOB"* ]] && R=0.0\n'
+        'echo "{\\"verifier_result\\": {\\"rewards\\": {\\"reward\\": $R}}}" > "$O/$J/t/result.json"\n'
+        f'echo \'{{"task": {{"git_commit_id": "{pin["ref"]}"}}}}\' > "$O/$J/t/config.json"\n'
+    )
+    (stub / "harbor").chmod(0o755)
+    (stub / "docker").write_text("#!/bin/bash\nexit 0\n")
+    (stub / "docker").chmod(0o755)
+    env = {**os.environ, "HOME": str(home), "PATH": f"{stub}:{os.environ['PATH']}",
+           "HARBOR_LOG": str(tmp_path / "harbor.log"), "PDRL_TB_PIN": "swe_pin.json"}  # fmt: skip
+    return pdrl, env
+
+
+def _oracle(tmp_path, pdrl, env):
+    p = subprocess.run([BASH, str(pdrl / "fleet" / "remote" / "tb_oracle.sh"), str(tmp_path / "out"),
+                        "django__django-13344"], capture_output=True, text=True, env=env, timeout=120)  # fmt: skip
+    assert p.returncode == 0, p.stdout + p.stderr
+    return next(ln for ln in p.stdout.splitlines() if ln.startswith("tb_parallel "))
+
+
+@pytest.mark.skipif(BASH is None or shutil.which("jq") is None, reason="bash / jq not installed")
+def test_tb_oracle_parallel_block_passes_and_runs_at_most_the_host_slots(tmp_path):
+    pdrl, env = _oracle_home(tmp_path)
+    env["PDRL_ORACLE_PARALLEL"] = "3"
+    line = _oracle(tmp_path, pdrl, env)
+    ran = min(3, host_try_slots())
+    assert line.startswith(f"tb_parallel n=3 all_passed=true ran={ran} "), line
+    assert (tmp_path / "harbor.log").read_text().count("started") == 1 + ran
+    rows = (tmp_path / "out" / "parallel.jsonl").read_text().splitlines()
+    assert len(rows) == ran and all('"reward":"1.0"' in r for r in rows)
+
+
+@pytest.mark.skipif(BASH is None or shutil.which("jq") is None, reason="bash / jq not installed")
+def test_tb_oracle_parallel_block_fails_closed_when_a_try_fails(tmp_path):
+    pdrl, env = _oracle_home(tmp_path)
+    env.update(PDRL_ORACLE_PARALLEL="2", FAIL_JOB="par-1-")
+    line = _oracle(tmp_path, pdrl, env)
+    ran = min(2, host_try_slots())
+    assert line.startswith(f"tb_parallel n=2 all_passed=false passed={ran - 1} ran={ran}"), line
+
+
+def test_loop_clamps_through_the_harbor_runner_host_bound(tmp_path, monkeypatch):
+    monkeypatch.setattr(tbmod, "host_try_slots", lambda *a, **k: 3)
+    r = _harbor_runner(tmp_path)
+    assert r.max_parallel() == 3
+
+    class _DS(_ParStub):
+        def runner(self, *, fake, out, guard, cfg):
+            return r
+
+    lp = Loop(_DS(), _cfg(tmp_path / "run", **{**FULL, "parallel": 8}))
+    assert lp.parallel == 3
+
+
+def test_job_name_keeps_its_unique_suffix_for_a_long_task_id(tmp_path, monkeypatch):
+    r = _harbor_runner(tmp_path)
+    h = Harness.create(tmp_path / "H0", system_prompt="", name="H0", start_harness={})
+    jobs = []
+
+    def fake_run(cmd, **kw):
+        jobs.append(cmd[cmd.index("--job-name") + 1])
+        return subprocess.CompletedProcess(cmd, 1, "", "x")
+
+    monkeypatch.setattr(tbmod.subprocess, "run", fake_run)
+    monkeypatch.setattr(tbmod.time, "time", lambda: 1_700_000_000.0)
+    long = "a__" + "b" * 150 + "-1"
+    for _ in range(2):
+        r.run(long, h, stage="search", arm="A", rep=0)
+    assert len(set(jobs)) == 2 and all(len(j) <= 110 for j in jobs)
+
+
+def test_an_infra_attempt_keeps_its_harbor_grader_dir(tmp_path):
+    from pdrl_loop.loop import _keep_attempt_files
+
+    d = tmp_path / "grader" / "search__A__t__r0"
+    d.mkdir(parents=True)
+    (d / "reward.txt").write_text("0")
+    rec = {"grader_log_dir": str(d)}
+    _keep_attempt_files(rec, 1)
+    assert rec["grader_log_dir"].endswith(".infra1")
+    assert (Path(rec["grader_log_dir"]) / "reward.txt").is_file() and not d.exists()

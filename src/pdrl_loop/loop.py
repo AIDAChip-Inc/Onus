@@ -33,6 +33,7 @@ import json
 import os
 import platform
 import random
+import shutil
 import sys
 import threading
 import time
@@ -577,6 +578,13 @@ def _keep_attempt_files(rec: dict, attempt: int) -> None:
             sess.append(str(q))
     if sess:
         rec["transcript_session"] = sess
+    d = rec.get("grader_log_dir")  # harbor: the trial's verifier output, a directory
+    if d and Path(d).is_dir():
+        q = Path(f"{d}.infra{attempt}")
+        if q.exists():
+            shutil.rmtree(q)
+        Path(d).replace(q)
+        rec["grader_log_dir"] = str(q)
 
 
 class _PreCallError(Exception):

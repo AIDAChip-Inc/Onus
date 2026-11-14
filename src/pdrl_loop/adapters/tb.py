@@ -31,13 +31,17 @@ pinned by name@version plus the harbor-datasets git commit every trial records).
 
 Parallel tries (Loop ``parallel``): every harbor run is its own process with its own job dir (a
 unique job name), its own Docker compose project and its own reservation in the thread-safe
-CostGuard, so the runner is ``parallel_safe``. Tries of one task share that task's image; harbor
-removes it after a trial (``--delete``), which Docker refuses while another try's container still
-uses it, and a try whose image went away before its container started fails before any model
-call (settled at $0, retried as an infra failure). ``host_try_slots`` caps how many tries the
-host can hold at once (CPU, RAM and free Docker disk per try: ``TRY_CPUS``, ``TRY_MEM_GB``,
-``TRY_DISK_GB``); the loop runs ``min(parallel, slots)``. fleet/verify_tb.sh checks concurrent
-oracle tries on the VM before a parallel run launches.
+CostGuard, so the runner is ``parallel_safe``. Tries of one task share that task's image. harbor
+0.25 deletes a trial's environment, images included, when the trial ends (its default
+``--delete``; the 2026-11-13 SWE oracle VMs listed no Docker image after their oracle runs,
+``docker_images.txt``), so disk use stays at the tries in flight and does not grow over a run.
+Docker refuses that delete while another try's container still uses the image, and a try whose
+image went away before its container started fails before any model call (settled at $0,
+retried as an infra failure). ``host_try_slots`` caps how many tries the host holds at once
+(CPU, RAM and free Docker disk per try: ``TRY_CPUS``, ``TRY_MEM_GB``, ``TRY_DISK_GB``, decimal
+GB); the loop runs ``min(parallel, slots)``, read once at start (disk use does not grow, see
+above). fleet/verify_tb.sh runs min(N, slots) concurrent oracle tries of one task on the VM
+before a parallel run launches.
 """
 
 from __future__ import annotations
@@ -575,7 +579,8 @@ class HarborRunner:
 
     def run(self, ref, harness, *, stage, arm, rep):
         # unique per try: overlapping tries (and an infra retry in the same second) never share a job dir
-        job = safe(f"{stage}-{arm}-{ref}-r{rep}-{int(time.time())}-{uuid.uuid4().hex[:6]}")
+        # (the suffix after safe()'s 120-char cut, so a long task id never truncates it away)
+        job = safe(f"{stage}-{arm}-{ref}-r{rep}-{int(time.time())}")[:100] + f"-{uuid.uuid4().hex[:8]}"
         jobs = Path(self.cfg["work_root"]) / "jobs"
         model = self.cfg["model"]
         route = route_for(self.cfg, stage)

@@ -34,7 +34,7 @@ echo "oracle rows $NR of $NT tasks; off-pin: ${BAD:-none}; oracle_failed: ${OFAI
 if [[ "${PDRL_ORACLE_PARALLEL:-1}" -gt 1 ]]; then
   PL="$(grep '^tb_parallel ' "$OUTD/tb_oracle.log" | tail -1)"
   echo "${PL:-tb_parallel n=$PDRL_ORACLE_PARALLEL all_passed=false (no result line)}"
-  [[ "$PL" == "tb_parallel n=$PDRL_ORACLE_PARALLEL all_passed=true"* ]] || FAILED+=("tb_parallel: ${PL:-no result}")
+  [[ "$PL" == "tb_parallel n=$PDRL_ORACLE_PARALLEL all_passed=true "* ]] || FAILED+=("tb_parallel: ${PL:-no result}")
 fi
 [[ "$NR" -eq "$NT" ]] || FAILED+=("oracle rows $NR != $NT tasks")
 [[ -z "$BAD" ]] || FAILED+=("pin_ok false: $BAD")
