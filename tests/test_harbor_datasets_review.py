@@ -192,3 +192,27 @@ def test_verify_tb_enforces_the_pin_and_one_row_per_task(tmp_path):
     assert p.returncode == 1 and "pin_ok false: b" in p.stdout
     p = _verify_with_rows(tmp_path / "3", [ok], "a,b")
     assert p.returncode == 1 and "oracle rows 1 != 2 tasks" in p.stdout
+
+
+def test_shipped_swe_pool_passed_the_oracle_on_the_pinned_commit():
+    rows = [
+        json.loads(ln)
+        for ln in (REPO / "results" / "oracle_2026-11-13" / "oracle_swebench.jsonl")
+        .read_text()
+        .splitlines()
+        if ln.strip()
+    ]
+    ok = {
+        r["task"]
+        for r in rows
+        if r["rc"] == 0 and r["reward"] == 1.0 and r["pin_ok"] is True
+        and r["dataset_ref"] == load_tb_pin("swebench-verified")["ref"]
+    }  # fmt: skip
+    pool = [
+        ln.split("#", 1)[0].strip()
+        for ln in (REPO / "src" / "pdrl_loop" / "configs" / "swe_pool_screen.txt")
+        .read_text()
+        .splitlines()
+    ]
+    pool = [t for t in pool if t]
+    assert len(pool) == 10 and set(pool) <= ok

@@ -1,0 +1,14 @@
+{"task":"django__django-10554","rc":0,"reward":1.0,"secs":112,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"django__django-12325","rc":0,"reward":1.0,"secs":55,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"django__django-13344","rc":0,"reward":1.0,"secs":153,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"django__django-14631","rc":0,"reward":1.0,"secs":83,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"django__django-15503","rc":0,"reward":1.0,"secs":85,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"django__django-15957","rc":0,"reward":1.0,"secs":59,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"sympy__sympy-13852","rc":0,"reward":1.0,"secs":75,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"sympy__sympy-18199","rc":0,"reward":1.0,"secs":222,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"sympy__sympy-17630","rc":0,"reward":1.0,"secs":55,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"pytest-dev__pytest-6197","rc":0,"reward":1.0,"secs":81,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"pytest-dev__pytest-10356","rc":0,"reward":1.0,"secs":73,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"astropy__astropy-14369","rc":0,"reward":1.0,"secs":124,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"astropy__astropy-13579","rc":0,"reward":1.0,"secs":126,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
+{"task":"scikit-learn__scikit-learn-25102","rc":0,"reward":1.0,"secs":121,"dataset_spec":"swebench-verified@1.0","dataset_ref":"86723674f04e4209ac479d0fb75d9d9f44b4377e","pin_ok":true}
