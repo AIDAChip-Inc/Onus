@@ -40,5 +40,28 @@ for t in "${T[@]}"; do
     '{task:$task, rc:$rc, reward:(if $reward=="" then null else ($reward|tonumber) end), secs:$secs,
       dataset_spec:$spec, dataset_ref:(if $ref=="" then null else $ref end), pin_ok:($ref==$pin)}' | tee -a "$OUT/oracle.jsonl"
 done
+# PDRL_ORACLE_PARALLEL=N > 1: N concurrent oracle tries of the first passing task, each its own
+# harbor process and job (the loop's parallel tries: shared task image, overlapping deletes)
+PN="${PDRL_ORACLE_PARALLEL:-1}"
+if [ "$PN" -gt 1 ]; then
+  pt=$(jq -r 'select((.reward // 0) >= 1) | .task' "$OUT/oracle.jsonl" | head -1)
+  if [ -z "$pt" ]; then
+    echo "tb_parallel n=$PN all_passed=false (no oracle-passing task)"
+  else
+    ptid=$(cd ~/pdrl/loop && "$PDRL_PY" -c "import sys; from pdrl_loop.adapters.tb import harbor_dataset as h, tb_id; print(tb_id(sys.argv[2], h(sys.argv[1]).task_org))" "$SPEC" "$pt")
+    for i in $(seq 1 "$PN"); do
+      harbor run -d "$SPEC" -i "$ptid" -a oracle -k 1 -n 1 -o "$OUT/jobs" \
+        --job-name "par-$i-$pt" -y -q < /dev/null > "$OUT/par-$i-$pt.log" 2>&1 &
+    done
+    wait
+    ok=0
+    for i in $(seq 1 "$PN"); do
+      r=$(cd ~/pdrl/loop && "$PDRL_PY" -c "import sys; from pdrl_loop.adapters.tb import _job_reward as r; v=r(__import__('pathlib').Path(sys.argv[1])); print('' if v is None else v)" "$OUT/jobs/par-$i-$pt")
+      echo "{\"task\":\"$pt\",\"try\":$i,\"reward\":\"${r:-}\"}" >> "$OUT/parallel.jsonl"
+      awk "BEGIN{exit !(\"${r:-0}\" + 0 >= 1)}" && ok=$((ok + 1))
+    done
+    [ "$ok" -eq "$PN" ] && echo "tb_parallel n=$PN all_passed=true task=$pt" || echo "tb_parallel n=$PN all_passed=false passed=$ok task=$pt"
+  fi
+fi
 docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' > "$OUT/docker_images.txt"
 echo TB_ORACLE_DONE

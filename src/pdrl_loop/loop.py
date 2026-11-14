@@ -753,6 +753,21 @@ class Loop(FullMethodMixin):
                     reason=f"runner {type(self.runner).__name__} is not parallel-safe",
                 )
             return 1
+        # a runner bounded by its host (harbor: CPU / RAM / Docker disk per try) caps it (event)
+        cap = getattr(self.runner, "max_parallel", None)
+        if n > 1 and callable(cap):
+            m = max(1, int(cap()))
+            if m < n:
+                if self.tracker:
+                    self.tracker.event(
+                        stage="setup",
+                        phase="parallel",
+                        status="clamped",
+                        parallel_requested=n,
+                        parallel=m,
+                        reason=f"runner {type(self.runner).__name__}: host holds {m} tries",
+                    )
+                return m
         return n
 
     def _resolve_grade_slots(self) -> int | None:
