@@ -121,6 +121,30 @@ def harbor_dataset(spec: str | None) -> HarborDataset:
     )
 
 
+def swe_repo(instance_id: str) -> str:
+    """``django__django-15503`` -> ``django/django``; ``scikit-learn__scikit-learn-25102`` ->
+    ``scikit-learn/scikit-learn`` (SWE-bench ids are ``<owner>__<repo>-<number>``)."""
+    owner, sep, rest = instance_id.partition("__")
+    repo, dash, num = rest.rpartition("-")
+    if not (sep and dash and owner and repo and num.isdigit()):
+        raise ValueError(f"not a SWE-bench instance id: {instance_id!r}")
+    return f"{owner}/{repo}"
+
+
+def check_swe_licences(ids: list[str]) -> None:
+    """Refuse SWE-bench instances whose repository has no permissive licence recorded in
+    swe_pin.json (task_repo_licences), so a run's licence record can never be false."""
+    from pdrl_loop.results import load_tb_pin
+
+    ok = load_tb_pin("swebench-verified").get("task_repo_licences") or {}
+    bad = sorted({i for i in ids if swe_repo(i) not in ok})
+    if bad:
+        raise ValueError(
+            f"SWE-bench instances from repositories without a recorded permissive licence "
+            f"(swe_pin.json task_repo_licences): {bad}"
+        )
+
+
 def harbor_bin() -> str:
     return os.environ.get("HARBOR_BIN") or shutil.which("harbor") or "harbor"
 
@@ -181,6 +205,8 @@ class TerminalBench:
         return tb_id(ref, self.profile.task_org)
 
     def set_pool(self, ids: list[str]) -> None:
+        if self.profile.key == "swebench-verified":
+            check_swe_licences(ids)
         self._ids = list(ids)
 
     def all_ids(self) -> list[str]:

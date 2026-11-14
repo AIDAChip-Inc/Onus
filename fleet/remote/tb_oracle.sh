@@ -26,7 +26,9 @@ IFS=, read -ra T <<< "$TASKS"
 for t in "${T[@]}"; do
   s=$(date +%s)
   # the task id as the loop passes it (tb_id with the dataset's org prefix; none for SWE-bench)
-  tid=$(cd ~/pdrl/loop && "$PDRL_PY" -c "import sys; from pdrl_loop.adapters.tb import harbor_dataset as h, tb_id; print(tb_id(sys.argv[2], h(sys.argv[1]).task_org))" "$SPEC" "$t")
+  tid=$(cd ~/pdrl/loop && "$PDRL_PY" -c "import sys; from pdrl_loop.adapters.tb import harbor_dataset as h, tb_id; print(tb_id(sys.argv[2], h(sys.argv[1]).task_org))" "$SPEC" "$t") \
+    || { echo "tb_oracle: task-id resolution failed for $t (dataset $SPEC)" >&2; exit 2; }
+  [ -n "$tid" ] || { echo "tb_oracle: empty task id for $t" >&2; exit 2; }
   harbor run -d "$SPEC" -i "$tid" -a oracle -k 1 -n 1 -o "$OUT/jobs" \
     --job-name "oracle-$t" -y -q < /dev/null > "$OUT/oracle-$t.log" 2>&1
   rc=$?
