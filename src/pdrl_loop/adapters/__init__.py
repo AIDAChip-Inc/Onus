@@ -13,6 +13,7 @@ from pdrl_loop.transcript import (
     grade_snippets,
     render,
     strip,
+    task_prompt_lines,
 )
 from pdrl_loop.util import safe, write_json
 
@@ -106,9 +107,19 @@ def jury_snippets(rec: dict, extra_cmd_patterns=()) -> list[str]:
     raw = rec.get("transcript_raw")
     if not snippets or not raw or not Path(raw).is_file():
         return snippets
-    events = from_stream_json(Path(raw).read_text(errors="replace").splitlines())
-    lines = agent_tool_lines(events, extra_cmd_patterns=list(extra_cmd_patterns))
-    return drop_agent_echoed(snippets, lines)
+    return drop_agent_echoed(snippets, agent_seen_lines(raw, extra_cmd_patterns))
+
+
+def agent_seen_lines(raw, extra_cmd_patterns=()) -> set[str]:
+    """Lines of one run the agent saw or wrote: its task prompt, its own non-test tool output
+    and the text it wrote (tool inputs, prose). Empty when the raw transcript is missing."""
+    if not raw or not Path(raw).is_file():
+        return set()
+    lines = Path(raw).read_text(errors="replace").splitlines()
+    events = from_stream_json(lines)
+    return agent_tool_lines(
+        events, extra_cmd_patterns=list(extra_cmd_patterns)
+    ) | task_prompt_lines(lines)
 
 
 def batch_jury_snippets(recs: list[dict], extra_cmd_patterns=()) -> list[str]:
@@ -119,20 +130,14 @@ def batch_jury_snippets(recs: list[dict], extra_cmd_patterns=()) -> list[str]:
     environment output the agent saw (paid run analogcoder-11-0ae1d91, 2026-11-11: the
     simulator banner "Unsupported Ngspice version 46", printed by the agent's own PySpice
     calls in 9 runs and captured by the grader of a 10th run whose agent never ran PySpice,
-    halted the jury as a leak). Exact whole-line match only; verdict-looking and test-run
-    lines never count as agent lines, so real grader verdicts are still checked."""
+    halted the jury as a leak). Text an agent wrote or was given (``agent_seen_lines``) counts
+    too. A snippet is exempt only inside one such line; verdict-looking and test-run lines never
+    count as agent lines, so real grader verdicts and hidden-test output are still checked."""
     snippets: list[str] = []
     agent_lines: set[str] = set()
     for r in recs:
         snippets += grade_snippets(r.get("grade_detail") or {})
-        raw = r.get("transcript_raw")
-        if raw and Path(raw).is_file():
-            events = from_stream_json(
-                Path(raw).read_text(errors="replace").splitlines()
-            )
-            agent_lines |= agent_tool_lines(
-                events, extra_cmd_patterns=list(extra_cmd_patterns)
-            )
+        agent_lines |= agent_seen_lines(r.get("transcript_raw"), extra_cmd_patterns)
     return drop_agent_echoed(snippets, agent_lines)
 
 

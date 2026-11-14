@@ -189,7 +189,60 @@ def agent_tool_lines(
             ln = ln.strip()
             if ln and ln != REDACT_MARK:
                 out.add(ln)  # whole line: drop_agent_echoed matches snippets inside it
+    # text the agent WROTE (tool-call inputs such as a heredoc'd test, its prose) is the agent's
+    # own, not grader output (paid run swebench-verified-4-62f9084, 2026-11-14: three agents
+    # wrote a dtype-preservation test whose lines ``output = sel.transform(X)`` / ``for name,
+    # dtype in output.dtypes.items():`` match the hidden test's traceback tail in a 4th run's
+    # grade detail; the findings jury halted). Verdict-looking lines never count.
+    for e in events:
+        if e["kind"] == "tool_use":
+            texts = _strings(e.get("input"))
+        elif e["kind"] in ("assistant", "final"):
+            texts = [e.get("text") or ""]
+        else:
+            continue
+        out |= _plain_lines(texts)
     return out
+
+
+def task_prompt_lines(raw_lines: list[str]) -> set[str]:
+    """Lines of the task instruction the agent was given (the issue statement etc.): the
+    stream's string-content user message / queued prompt. Agent-visible input, so a grade
+    snippet inside one of these lines is not grader-only text. Verdict-looking lines never count."""
+    texts = []
+    for ln in raw_lines:
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        if ev.get("type") == "queue-operation" and isinstance(ev.get("content"), str):
+            texts.append(ev["content"])
+        elif ev.get("type") == "user":
+            c = (ev.get("message") or {}).get("content")
+            if isinstance(c, str):
+                texts.append(c)
+    return _plain_lines(texts)
+
+
+def _strings(x) -> list[str]:
+    if isinstance(x, str):
+        return [x]
+    if isinstance(x, dict):
+        return [s for v in x.values() for s in _strings(v)]
+    if isinstance(x, (list, tuple)):
+        return [s for v in x for s in _strings(v)]
+    return []
+
+
+def _plain_lines(texts) -> set[str]:
+    return {
+        ln.strip()
+        for t in texts
+        for ln in str(t).splitlines()
+        if ln.strip() and not VERDICT_LINE.search(ln)
+    }
 
 
 def drop_agent_echoed(snippets: list[str], agent_lines: set[str]) -> list[str]:

@@ -260,3 +260,84 @@ def test_snippet_spanning_two_agent_lines_is_not_exempt(tmp_path):
     first, second = "alpha environment output line one", "beta environment output line two"
     a = _rec(tmp_path, [("python t.py", f"{first}\n{second}")], _detail(f"{first} {second}\n"))
     assert f"{first} {second}" in jury_snippets(a)
+
+
+# --- agent-written test code (paid run swebench-verified-4-62f9084, 2026-11-14, findings jury) ---
+# Reps 0, 1 and 3 of scikit-learn-25102 heredoc'd a dtype test into a Bash call; its lines match
+# the hidden test's traceback tail in rep 2's grade detail. Text the agent wrote is not a leak.
+
+SK_LINES = ("output = sel.transform(X)", "for name, dtype in output.dtypes.items():")
+SK_VERDICT = "E               AssertionError: assert dtype('O') == dtype('float32')"
+SK_TAIL = (
+    "        for step in [2, 3]:\n"
+    '            sel = StepSelector(step=step).set_output(transform="pandas")\n'
+    "            sel.fit(X)\n"
+    f"            {SK_LINES[0]}\n"
+    f"            {SK_LINES[1]}\n"
+    ">               assert dtype == X.dtypes[name]\n"
+    f"{SK_VERDICT}\n"
+    "sklearn/feature_selection/tests/test_base.py:140: AssertionError"
+)
+SK_WRITE = (
+    "cat > /tmp/t_dtypes.py <<'EOF'\n"
+    "sel = StepSelector(step=2).set_output(transform='pandas')\n"
+    f"{SK_LINES[0]}\n{SK_LINES[1]}\n    assert dtype == X.dtypes[name]\nEOF"
+)
+SK_ID = "sklearn/feature_selection/tests/test_base.py::test_output_dataframe"
+
+
+def _sk_runs(tmp_path):
+    detail = {
+        "resolved": False,
+        "failing_hidden_test_ids": [SK_ID],
+        "traceback_tails": {SK_ID: SK_TAIL},
+    }
+    writer = _rec(tmp_path, [(SK_WRITE, "")], {}, task="scikit-learn-25102")
+    failed = _rec(tmp_path / "b", [("ls", "setup.py")], detail, task="scikit-learn-25102")
+    return writer, failed
+
+
+def test_lines_another_agent_wrote_itself_are_not_a_leak(tmp_path):
+    from pdrl_loop.calibration import build_prompt as calib_prompt
+
+    writer, failed = _sk_runs(tmp_path)
+    views = [("pass", jury_view(writer)), ("fail", jury_view(failed))]
+    assert all(s in views[0][1] for s in SK_LINES)
+    snips = batch_jury_snippets([writer, failed])
+    assert not set(SK_LINES) & set(snips)
+    build_prompt("", views, snips)  # findings jury
+    calib_prompt([v for _, v in views], snips)  # calibration jury
+
+
+def test_agent_written_lines_tripped_the_old_per_run_guard(tmp_path):
+    writer, failed = _sk_runs(tmp_path)
+    old = jury_snippets(failed)  # failed run's own lines never include the writer's
+    views = [("pass", jury_view(writer)), ("fail", jury_view(failed))]
+    with pytest.raises(RuntimeError, match="survived stripping"):
+        build_prompt("", views, old)
+
+
+def test_hidden_test_verdict_still_fails_closed_next_to_agent_written_lines(tmp_path):
+    writer, failed = _sk_runs(tmp_path)
+    snips = batch_jury_snippets([writer, failed])
+    assert SK_VERDICT in snips
+    leaked = jury_view(failed) + f"\n[tool_result] {SK_VERDICT}"
+    with pytest.raises(RuntimeError, match="survived stripping"):
+        build_prompt("", [("pass", jury_view(writer)), ("fail", leaked)], snips)
+
+
+def test_task_prompt_lines_are_agent_visible_input(tmp_path):
+    issue = "Currently this behavior is not given as one can see with this code snippet"
+    rec = {"stage": "h0", "arm": "H0", "task": "t", "rep": 0, "passed": False,
+           "grade_detail": _detail(f"{issue}\n{GRADER_ONLY}\n")}
+    stream = [json.dumps({"type": "queue-operation", "content": f"Title\n{issue}\n"})]
+    rec = save_transcripts(tmp_path, rec, stream + _stream([("ls", "x")]))
+    snips = jury_snippets(rec)
+    assert issue not in snips
+    assert GRADER_ONLY in snips
+
+
+def test_verdict_lines_the_agent_wrote_are_not_exempted(tmp_path):
+    a = _rec(tmp_path, [(f"echo '{SK_VERDICT.strip()}'", "")], {}, task="p8")
+    b = _rec(tmp_path / "b", [("ls", "x")], _detail(SK_VERDICT), task="p16")
+    assert SK_VERDICT.strip() in batch_jury_snippets([a, b])
