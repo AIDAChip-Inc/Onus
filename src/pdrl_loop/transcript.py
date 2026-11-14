@@ -188,15 +188,24 @@ def agent_tool_lines(
         for ln in e["text"].splitlines():
             ln = ln.strip()
             if ln and ln != REDACT_MARK:
-                out.add(ln[:200])
+                out.add(ln)  # whole line: drop_agent_echoed matches snippets inside it
     return out
 
 
 def drop_agent_echoed(snippets: list[str], agent_lines: set[str]) -> list[str]:
-    """Grade snippets minus the exact lines the agent's own tools printed (see
-    ``agent_tool_lines``). Exact whole-line match only, and verdict-looking lines are never in
-    ``agent_lines`` (redacted first), so real grader verdicts are still checked."""
-    return [s for s in snippets if s not in agent_lines]
+    """Grade snippets minus those the agent's own tools printed (see ``agent_tool_lines``).
+
+    A snippet is exempt when it occurs inside ONE line the agent's tools printed (never across
+    lines). Whole-line equality was too narrow: the grader's log can print the same environment
+    text with another prefix (paid run swebench-verified-3-5201534, 2026-11-14: the verifier's
+    traceback tail ends in ``DeprecationWarning: Using or importing the ABCs from 'collections'
+    ...`` while the agent's own sympy import printed ``/testbed/sympy/core/basic.py:3:
+    DeprecationWarning: Using or importing the ABCs ...``; the guard halted the calibration jury).
+    Text the agent saw itself reveals nothing the grader alone knows, so it is not a leak.
+    Verdict-looking lines and test-run output are never in ``agent_lines`` (redacted / stripped
+    first), so real grader verdicts and hidden-test output are still checked."""
+    seen = "\n".join(agent_lines)
+    return [s for s in snippets if not s or "\n" in s or s not in seen]
 
 
 def assert_clean(text: str, snippets: list[str]) -> None:
