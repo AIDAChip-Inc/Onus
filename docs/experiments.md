@@ -25,8 +25,10 @@ bash scripts/run_experiment.sh BENCHMARK KIND [--cap USD --yes-spend] [--task-li
 
 BENCHMARK is `verilogeval`, `rtllm`, `cvdp`, `sganalog`, `analogcoder` (EDA VM,
 n2-standard-16; n2-standard-32 when the run has parallel tries, see below) or `tb`
-(Terminal-Bench 2.1, Docker VM, n2-standard-8). `--machine TYPE` (or `PDRL_MACHINE_TYPE`)
-overrides the machine type.
+(Terminal-Bench 2.1, Docker VM, n2-standard-8) or `swebench` (SWE-bench Verified through
+harbor's `swebench-verified@1.0` registry dataset: adapter `tb:swebench-verified`, the same
+Docker VM and runner, pin `src/pdrl_loop/swe_pin.json`). `--machine TYPE` (or
+`PDRL_MACHINE_TYPE`) overrides the machine type.
 
 A paid kind is refused without `--cap USD` (no default cap exists) and without `--yes-spend`.
 The paid path is: `net_fw` -> `create_vm` (with a dead-man limit of 6 h smoke, 12 h screen,
@@ -42,6 +44,9 @@ the pinned benchmark clones under `$PDRL_EXT_SRC/src/`): README and the reproduc
 sections 1-2. Terminal-Bench needs `--task-list` (one task name per line);
 `src/pdrl_loop/configs/tb_pool_smoke_v2.txt` is the 10-task smoke pool. The full list of the
 pinned dataset's 89 task names is not shipped: take it from the pinned dataset on the TB VM.
+`swebench` needs `--task-list` for every kind, verify included (instance ids such as
+`django__django-15503`); `src/pdrl_loop/configs/swe_pool_screen.txt` is the screen pool, only
+instances of repositories whose permissive licence is recorded in `swe_pin.json`.
 
 ## $0 checks (no cloud, no key)
 
@@ -74,6 +79,7 @@ Judges and fixer add about $0.5 per call, about 5 calls per round.
 | SGAnalog | `ext:sganalog` | Apache-2.0 | 81 of 81 (sz008/9 excluded) | Opus 5.5 | $0.08 ($0.37) | ~1.65 min (grading serialised) | screen sganalog-12 |
 | AnalogCoder | `ext:analogcoder` | MIT | 19 of 22 (p23/24 excluded) | Opus 5.5 | $0.11 ($0.39 final; $0.675 once) | ~0.75 min | paper run analogcoder-14 |
 | Terminal-Bench 2.1 | `tb` | Apache-2.0 | harbor oracle per task, on the VM | Opus 4.8 | ~$0.5 ($1.37) | several min | smoke v2 (terminal-bench-5/6) |
+| SWE-bench Verified | `tb:swebench-verified` | MIT; task repos BSD-3 / MIT / Apache-2.0 | harbor oracle per instance, on the VM | Opus 5.5 | estimate ~$0.6 (not yet measured) | several min | none yet |
 
 ## Experiments per benchmark
 

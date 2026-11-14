@@ -721,7 +721,8 @@ def per_adapter(key: str, value, adapter: str | None):
     if not isinstance(value, dict):
         return value
     kind = (adapter or "").split(":", 1)[0]
-    for k in (adapter, kind, "default"):
+    bare = (adapter or "").split("@", 1)[0]  # tb:swebench-verified@1.0 -> tb:swebench-verified
+    for k in (adapter, bare, kind, "default"):
         if k and k in value:
             return value[k]
     raise SystemExit(
@@ -987,14 +988,21 @@ def resolve_tb(
     fake: bool,
     detected: str | None | bool = False,
 ) -> tuple[str, dict, str | None]:
-    """``tb`` / ``tb:<dataset>`` -> the pinned spec from tb_pin.json. Returns (adapter, record,
-    refusal). Refused: an unpinned or @latest spec, or a detected harbor version other than the
-    pin (paid runs), unless allow_unpinned."""
+    """``tb`` / ``tb:<dataset>`` -> the pinned spec from the dataset's pin file (tb_pin.json,
+    or swe_pin.json for ``tb:swebench-verified``). Returns (adapter, record, refusal). Refused:
+    an unpinned or @latest spec, or a detected harbor version other than the pin (paid runs),
+    unless allow_unpinned."""
+    from pdrl_loop.adapters.tb import harbor_dataset
     from pdrl_loop.results import load_tb_pin
 
-    pin = load_tb_pin()
     name = adapter.partition(":")[2]
-    status = tb_pin_status()
+    try:
+        prof = harbor_dataset(name)
+    except ValueError as exc:
+        return adapter, {"spec": name, "pinned": False}, str(exc)
+    pin = load_tb_pin(name)
+    # provision_tb.sh's status file is about the Terminal-Bench pin only
+    status = tb_pin_status() if prof.pin_file == "tb_pin.json" else None
     via = "spec"
     if name in ("", pin["dataset"], pin["spec"]):
         spec = pin["spec"]
@@ -1021,11 +1029,11 @@ def resolve_tb(
     err = None
     if not pinned and not allow_unpinned:
         err = (
-            f"Terminal-Bench spec {spec!r} is not the pinned {pin['spec']!r} (tb_pin.json); "
+            f"harbor dataset spec {spec!r} is not the pinned {pin['spec']!r} ({prof.pin_file}); "
             "pass --tb-unpinned to run it anyway"
         )
     elif hv and hv != pin["harbor_version"] and not fake and not allow_unpinned:
-        err = f"harbor {hv} != pinned {pin['harbor_version']} (tb_pin.json); pass --tb-unpinned to run anyway"
+        err = f"harbor {hv} != pinned {pin['harbor_version']} ({prof.pin_file}); pass --tb-unpinned to run anyway"
     return f"tb:{spec}", rec, err
 
 

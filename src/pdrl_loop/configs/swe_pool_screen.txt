@@ -1,0 +1,14 @@
+# SWE-bench Verified screen pool (tb:swebench-verified, swe_pin.json): 10 instances of moderate
+# difficulty (SWE-bench "1-4 hours" annotation) from permissively licensed repositories. All
+# passed the $0 harbor oracle on the pinned harbor-datasets commit (2026-11-13, VM
+# pdrl-swe-oracle; results/oracle_2026-11-13/oracle_swebench.jsonl, 14 checked, 14 passed).
+django__django-10554
+django__django-12325
+django__django-13344
+django__django-15503
+django__django-15957
+sympy__sympy-13852
+sympy__sympy-18199
+pytest-dev__pytest-6197
+astropy__astropy-14369
+scikit-learn__scikit-learn-25102
