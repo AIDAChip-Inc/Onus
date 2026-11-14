@@ -136,13 +136,28 @@ def test_verdict_lines_the_agent_printed_are_not_exempted(tmp_path):
     build_prompt("", [("fail", jury_view(rec))], jury_snippets(rec))
 
 
-def test_partial_line_match_is_not_exempted(tmp_path):
-    rec = _rec(
+def test_partial_line_match_is_exempt_only_from_the_agents_own_non_test_output(tmp_path):
+    """A snippet inside one line the agent's own tool printed is text the agent saw itself (the
+    2026-11-14 SWE crash: a warning with a path prefix). The same partial line in a test run's
+    output or a verdict line is stripped / redacted first, so it gives no exemption."""
+    own = _rec(
         tmp_path,
         [("python t.py", f"note: {GRADER_ONLY} (my own guess)")],
         _detail(GRADER_ONLY),
     )
-    assert GRADER_ONLY in jury_snippets(rec)  # exact whole-line match only
+    assert GRADER_ONLY not in jury_snippets(own)
+    test_run = _rec(
+        tmp_path / "t",
+        [("pytest tests/test_osc.py", f"note: {GRADER_ONLY} (my own guess)")],
+        _detail(GRADER_ONLY),
+    )
+    assert GRADER_ONLY in jury_snippets(test_run)
+    verdict = _rec(
+        tmp_path / "v",
+        [("python check.py", f"FAILED: {GRADER_ONLY}")],
+        _detail(GRADER_ONLY),
+    )
+    assert GRADER_ONLY in jury_snippets(verdict)
 
 
 def test_missing_raw_transcript_keeps_every_snippet(tmp_path):
@@ -202,3 +217,46 @@ def test_batch_verdict_lines_any_agent_printed_are_not_exempted(tmp_path):
     a = _rec(tmp_path, [("python check.py", line)], {}, task="p8")
     b = _rec(tmp_path / "b", [("ls", "x")], _detail(line), task="p16")
     assert line in batch_jury_snippets([a, b])
+
+
+# --- prefixed echo (paid run swebench-verified-3-5201534, 2026-11-14, calibration jury crash) ---
+# The verifier's traceback tail ends in a bare "DeprecationWarning: ..." line; the agent's own
+# sympy import printed the same warning with a "/testbed/...py:3: " prefix. Whole-line equality
+# missed it, the substring check in assert_clean hit it, and the calibration jury halted.
+
+DEPREC = (
+    "DeprecationWarning: Using or importing the ABCs from 'collections' instead of from "
+    "'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working"
+)
+
+
+def _swe_runs(tmp_path):
+    a = _rec(
+        tmp_path,
+        [('python -c "import sympy"', f"/testbed/sympy/core/basic.py:3: {DEPREC}\n  from x import y")],
+        _detail(f'    warnings.warn("Using or importing the ABCs")\n{DEPREC}\n{GRADER_ONLY}\n'),
+        task="sympy-13852",
+    )
+    b = _rec(tmp_path / "b", [("ls", "setup.py")], {}, task="django-10554")
+    return a, b
+
+
+def test_snippet_inside_an_agent_printed_line_is_exempt(tmp_path):
+    a, b = _swe_runs(tmp_path)
+    for snips in (jury_snippets(a), batch_jury_snippets([a, b])):
+        assert DEPREC not in snips
+        assert GRADER_ONLY in snips  # grader-only text is still guarded
+        build_prompt("", [("fail", jury_view(a)), ("pass", jury_view(b))], snips)
+
+
+def test_snippet_inside_agent_line_still_fails_closed_when_grader_text_leaks(tmp_path):
+    a, b = _swe_runs(tmp_path)
+    leaked = jury_view(b) + f"\n[tool_result] {GRADER_ONLY}"
+    with pytest.raises(RuntimeError, match="survived stripping"):
+        build_prompt("", [("fail", jury_view(a)), ("pass", leaked)], batch_jury_snippets([a, b]))
+
+
+def test_snippet_spanning_two_agent_lines_is_not_exempt(tmp_path):
+    first, second = "alpha environment output line one", "beta environment output line two"
+    a = _rec(tmp_path, [("python t.py", f"{first}\n{second}")], _detail(f"{first} {second}\n"))
+    assert f"{first} {second}" in jury_snippets(a)
