@@ -172,7 +172,9 @@ file (each seat's answer status).
 `bash scripts/run_experiment.sh swebench plan --for functional --task-list
 src/pdrl_loop/configs/swe_pool_screen.txt` prints the plan; `bash scripts/run_experiment.sh
 swebench functional --cap <USD> --yes-spend --task-list src/pdrl_loop/configs/swe_pool_screen.txt`
-launches it (`functional_swebench.json` is picked over `functional_swebench_one`).
+launches it (the entry script uses `functional_<benchmark>.json` when it exists, else
+`functional_<benchmark>_one.json`). Its variants are rewrites of the same instance's issue text;
+the gold-patch oracle run on each checks the copied task, not the rewrite's faithfulness.
 
 ## Parallel tries
 

@@ -20,13 +20,18 @@
    from the pinned pool needs instances that are oracle-checked, licensed and that the incumbent
    fails sometimes, and the screened pool has none left over (every one is a searched task, a
    control or a calibration task). The rewrite keeps the grading exact and honest: the variant
-   is graded by the instance's own hidden tests, its reference (the gold patch, harbor's oracle
-   agent) is run on the variant before use ($0, ``oracle_check``), and the fail-first screen then
-   keeps only variants the incumbent sometimes fails. What it measures is narrower than a new
-   task: whether a harness change helps on the same bug reported differently. Reports say so
-   (``VARIANT_KIND``). Guards: the rewrite must not name a hidden test, must not carry a line of
-   the gold patch, must differ from the original text (``variant_distinct``: similarity < 0.9),
-   and its length is bounded.
+   is graded by the instance's own hidden tests and the fail-first screen keeps only variants the
+   incumbent sometimes fails. The gold patch (harbor's oracle agent) is run on each variant dir
+   before use ($0, ``oracle_check``): the oracle ignores the issue text, so this checks that the
+   copied task builds and grades under ``harbor run -p``, NOT that the rewrite still describes the
+   same bug. Faithfulness of the rewrite rests on the synthesizer prompt (``SPEC_HELP``) and is not
+   machine-checked; a drifted rewrite shows up as a variant the incumbent always fails (dropped by
+   the screen unless keep_always_fail) or is kept and recorded with its text. What it measures is
+   narrower than a new task: whether a harness change helps on the same bug reported differently.
+   Reports say so (``VARIANT_KIND``). Guards: the rewrite must not name a hidden test (word match,
+   6+ chars), must not carry a line of the gold patch, must differ from the original text
+   (``variant_distinct``: similarity < 0.9), and its length is bounded; a task dir without hidden
+   test names or gold-patch lines to check against refuses every variant (fail closed).
 
    The source task directory comes from the pinned harbor-datasets commit (sparse git checkout,
    ``swe_task_dir``; ``PDRL_SWE_TASKS_DIR`` points at a local copy instead). A variant is a copy
@@ -50,7 +55,8 @@ HARBOR_DATASETS_GIT = "https://github.com/laude-institute/harbor-datasets.git"
 SWE_TASK_PATH = "datasets/swebench-verified"
 VARIANT_KIND = (
     "issue rewrite: the same SWE-bench instance (repository snapshot, hidden tests and gold patch) "
-    "with the issue text reworded or partly left out; not a new task"
+    "with the issue text reworded or partly left out; not a new task; the rewrite's faithfulness "
+    "rests on the synthesizer prompt (the gold-patch oracle does not read the issue text)"
 )
 #: a variant within this similarity of the original issue text is a copy
 MAX_SIMILARITY = 0.9
@@ -121,9 +127,9 @@ def grade_detail(job_dir: Path) -> dict | None:
     det = {
         "patch_applied": inst.get("patch_successfully_applied"),
         "resolved": inst.get("resolved"),
-        "failing_hidden_tests": f2p[:MAX_NAMES],
+        "failing_hidden_test_ids": f2p[:MAX_NAMES],
         "n_failing_hidden_tests": len(f2p),
-        "broken_existing_tests": p2p[:MAX_NAMES],
+        "broken_existing_test_ids": p2p[:MAX_NAMES],
         "n_broken_existing_tests": len(p2p),
         "n_passing_hidden_tests": len((ts.get("FAIL_TO_PASS") or {}).get("success") or []),
         "traceback_tails": tails,
@@ -137,7 +143,7 @@ def render_evidence(detail) -> str | None:
     """The jury's evidence text for one SWE-bench grade detail."""
     if not isinstance(detail, dict) or not detail:
         return None
-    if "failing_hidden_tests" not in detail:
+    if "failing_hidden_test_ids" not in detail:
         return "\n".join(f"{k}: {v}" for k, v in detail.items()) or None
     out = []
     if detail.get("patch_applied") is False:
@@ -147,8 +153,8 @@ def render_evidence(detail) -> str | None:
         f"{detail.get('n_passing_hidden_tests', 0)} passed, {detail.get('n_failing_hidden_tests', 0)} failed; "
         f"existing tests broken by the change: {detail.get('n_broken_existing_tests', 0)}"
     )
-    for label, key in (("failing hidden tests", "failing_hidden_tests"),
-                       ("existing tests now failing", "broken_existing_tests")):
+    for label, key in (("failing hidden tests", "failing_hidden_test_ids"),
+                       ("existing tests now failing", "broken_existing_test_ids")):
         if detail.get(key):
             out.append(f"{label}:")
             out += [f"- {n}" for n in detail[key]]
@@ -261,11 +267,14 @@ def materialize(src: str, task_dir: Path, spec: dict, root: Path, vid: str, *, c
     hidden = _hidden_test_names(task_dir)
     if not hidden:
         return {"ok": False, "why": "no hidden test names found in the task dir to check the text against"}
+    gold = _gold_lines(task_dir)
+    if not gold:  # fail closed: a guard with nothing to check against is no guard
+        return {"ok": False, "why": "no gold-patch lines found in the task dir to check the text against"}
     for n in hidden:
-        short = _short(n)
-        if len(short) >= 8 and short.lower() in low:
+        short = _short(n).split("[", 1)[0]
+        if len(short) >= 6 and re.search(rf"(?<![\w]){re.escape(short.lower())}(?![\w])", low):
             return {"ok": False, "why": "names a hidden test"}
-    for g in _gold_lines(task_dir):
+    for g in gold:
         if g in text and g not in orig:
             return {"ok": False, "why": "carries a line of the gold patch"}
     ref = f"{src}~{vid}"
@@ -284,6 +293,7 @@ def materialize(src: str, task_dir: Path, spec: dict, root: Path, vid: str, *, c
         "kind": VARIANT_KIND,
         "harbor_datasets_commit": commit,
         "n_hidden_test_names_checked": len(hidden),
+        "n_gold_lines_checked": len(gold),
         "instruction_sha256": hashlib.sha256(text.encode()).hexdigest(),
     }
 

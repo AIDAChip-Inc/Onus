@@ -583,8 +583,8 @@ class FakeTBRunner:
         if self.ds.is_swe:
             rec["grade_detail"] = {
                 "patch_applied": True, "resolved": good, "n_passing_hidden_tests": 1 if good else 0,
-                "failing_hidden_tests": [] if good else [f"test_fake_{rep} (fake.tests.FakeTests)"],
-                "n_failing_hidden_tests": 0 if good else 1, "broken_existing_tests": [],
+                "failing_hidden_test_ids": [] if good else [f"test_fake_{rep} (fake.tests.FakeTests)"],
+                "n_failing_hidden_tests": 0 if good else 1, "broken_existing_test_ids": [],
                 "n_broken_existing_tests": 0,
                 "traceback_tails": {} if good else {
                     f"test_fake_{rep} (fake.tests.FakeTests)": "AssertionError: fake hidden check"},

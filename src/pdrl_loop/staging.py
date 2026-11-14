@@ -103,9 +103,15 @@ def synthesize(llm, ds, finding: dict, source_task: str, out_dir, *, n: int, max
     """Synthesize, materialize and oracle-check up to ``n`` variants (module docstring).
     Returns {"variants": [record...], "dropped": [...], "calls": [...]}; a record holds the
     variant's task ref and where its files are."""
-    family = ds.variant_family(source_task)
+    try:
+        family, fam_err = ds.variant_family(source_task), None
+    except Exception as exc:  # noqa: BLE001 - e.g. the SWE task dir could not be fetched
+        family, fam_err = None, f"{type(exc).__name__}: {exc}"[:300]
     rec = {"finding_id": finding["finding_id"], "source_task": source_task, "family": family,
            "variants": [], "dropped": [], "calls": [], "at": now()}
+    if fam_err:
+        rec["no_fixture"] = f"variant family unavailable: {fam_err}"
+        return rec
     if not family:
         rec["no_fixture"] = "the dataset cannot synthesize variants of this task"
         return rec

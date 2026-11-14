@@ -14,7 +14,7 @@
 #                    smoke   small end-to-end loop (config smoke_v2)
 #                    full    full PD-RL run, not pre-registered (config full_claude)
 #                    paper   pre-registered run (config paper_<benchmark>_claude; must pin a prereg)
-#                    functional  the full PD-RL method on ONE task (config
+#                    functional  the full PD-RL method, functional check (config
 #                            functional_<benchmark>_one, or functional_<benchmark> when it exists:
 #                            swebench, three tasks; must pin a prereg; no paper claim)
 #

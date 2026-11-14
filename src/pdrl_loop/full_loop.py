@@ -537,15 +537,18 @@ class FullMethodMixin:
             fid = f["finding_id"]
             if fid in staged:
                 continue
+            # the finding's source task: the task of its first cited run (several searched tasks)
+            task = next((recs[i - 1]["task"] for i in f.get("runs") or [] if 0 < i <= len(recs)), search0)
             if n_new >= cap:
-                staged[fid] = {"case": staging.staged_case(self.ds.name, f, search0, [], None), "variants": [],
+                staged[fid] = {"case": staging.staged_case(self.ds.name, f, task, [], None), "variants": [],
                                "dropped": [], "no_fixture": f"not synthesized: over the {cap} new finding(s) "
                                "staged per jury", "finding": fnd.to_fixer_finding(f)}
                 continue
             n_new += 1
-            # the finding's source task: the task of its first cited run (several searched tasks)
-            task = next((recs[i - 1]["task"] for i in f.get("runs") or [] if 0 < i <= len(recs)), search0)
-            fam = self.ds.variant_family(task) if hasattr(self.ds, "variant_family") else None
+            try:  # SWE: fetches the task dir (network); a failure is a recorded no-fixture, not a crash
+                fam = self.ds.variant_family(task) if hasattr(self.ds, "variant_family") else None
+            except Exception:  # noqa: BLE001 - staging.synthesize records the reason
+                fam = None
             case = staging.staged_case(self.ds.name, f, task, [run_ids[i - 1] for i in f["runs"]], fam)
             ff = fail_first_cfg(self.cfg)
             screening = self.state.setdefault("screening", {})

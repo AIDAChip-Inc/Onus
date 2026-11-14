@@ -50,8 +50,11 @@ that PD-RL improves the agent: three tasks, searched and finaled in-sample, cann
   validated at $0, and the screened pool has no spare same-repository instances (each is
   searched, a control or a calibration task). Each variant is refused if it names a hidden test,
   carries a line of the gold patch, is within 0.9 similarity of the original text, or is
-  unbounded in length; the gold patch (harbor's oracle agent) must pass the variant's hidden
-  tests ($0). The incumbent then runs each variant 3 times; only variants it sometimes fails
+  unbounded in length (and every variant is refused when the task dir gives no hidden test
+  names or gold-patch lines to check against); the gold patch (harbor's oracle agent) must pass
+  the variant dir's hidden tests ($0). The oracle does not read the issue text, so this checks the
+  copied task, not that the rewrite describes the same bug: faithfulness rests on the synthesizer
+  prompt and is not machine-checked (each kept variant's text is recorded). The incumbent then runs each variant 3 times; only variants it sometimes fails
   (0 < passes < 3) are kept, at most 4; fewer than 2 survivors is the recorded outcome "no
   harness-fixable failure found for this cause" (no fixer, no A/B). The variants' source is the
   task of the finding's first cited run.

@@ -99,7 +99,7 @@ def test_grade_detail_django_failing_hidden_test_and_traceback(tmp_path):
     _verifier(tmp_path, "django__django-13344",
               ["test_coroutine (deprecation.test_middleware_mixin.MiddlewareMixinTests)"], [], DJANGO_OUT)  # fmt: skip
     d = swe_full.grade_detail(tmp_path)
-    assert d["failing_hidden_tests"] == ["test_coroutine (deprecation.test_middleware_mixin.MiddlewareMixinTests)"]
+    assert d["failing_hidden_test_ids"] == ["test_coroutine (deprecation.test_middleware_mixin.MiddlewareMixinTests)"]
     tail = d["traceback_tails"]["test_coroutine (deprecation.test_middleware_mixin.MiddlewareMixinTests)"]
     assert "AssertionError: False is not True" in tail and "test_middleware_mixin.py" in tail
     text = swe_full.render_evidence(d)
@@ -110,7 +110,7 @@ def test_grade_detail_pytest_block_with_dotted_parameters(tmp_path):
     name = "astropy/units/tests/test_format.py::test_cds_grammar_fail[km/s.Mpc-1]"
     _verifier(tmp_path, "astropy__astropy-14369", [], [name], PYTEST_OUT)
     d = swe_full.grade_detail(tmp_path)
-    assert d["broken_existing_tests"] == [name] and d["n_failing_hidden_tests"] == 0
+    assert d["broken_existing_test_ids"] == [name] and d["n_failing_hidden_tests"] == 0
     assert "DID NOT RAISE" in d["traceback_tails"][name]
     assert "existing tests now failing:" in swe_full.render_evidence(d)
 
@@ -120,6 +120,19 @@ def test_grade_detail_none_without_a_report_and_log_tail_without_blocks(tmp_path
     _verifier(tmp_path, "x__y-1", ["t1"], [], "some crash\nImportError: nope\n")
     d = swe_full.grade_detail(tmp_path)
     assert d["traceback_tails"] == {} and "ImportError: nope" in d["log_tail"]
+
+
+def test_leak_check_keeps_traceback_tails_but_not_repository_test_ids(tmp_path):
+    from pdrl_loop.transcript import grade_snippets
+
+    name = "test_passing_explicit_none (deprecation.test_middleware_mixin.MiddlewareMixinTests)"
+    _verifier(tmp_path, "django__django-13344", [], [name], DJANGO_OUT.replace(
+        "test_coroutine (deprecation.test_middleware_mixin.MiddlewareMixinTests)", name).replace(
+        "test_coroutine", "test_passing_explicit_none"))  # fmt: skip
+    snips = grade_snippets(swe_full.grade_detail(tmp_path))
+    # the agent's own `runtests.py -v` prints "<id> ... ok": an id is not grader output
+    assert not any(name in s for s in snips)
+    assert any("AssertionError: False is not True" in s for s in snips)
 
 
 def test_evidence_for_a_swe_run_goes_through_the_dataset_renderer(tmp_path):
@@ -151,7 +164,7 @@ def test_harbor_run_records_the_hidden_test_detail_for_swe_only(tmp_path, monkey
     monkeypatch.setattr(tbmod.subprocess, "run", fake_run)
     rec = _runner(tmp_path, TerminalBench("swebench-verified@1.0")).run(
         "django__django-13344", h, stage="search", arm="A", rep=0)
-    assert not rec["passed"] and rec["grade_detail"]["failing_hidden_tests"] == ["test_coroutine (m.C)"]
+    assert not rec["passed"] and rec["grade_detail"]["failing_hidden_test_ids"] == ["test_coroutine (m.C)"]
     tb = _runner(tmp_path / "tb", TerminalBench("terminal-bench/terminal-bench-2-1"))
     assert "grade_detail" not in tb.run("fix-git", h, stage="search", arm="A", rep=0)
 
@@ -207,6 +220,35 @@ def test_variant_refused_without_hidden_test_names_to_check(tmp_path, monkeypatc
     (tmp_path / "tasks" / "django__django-13344" / "tests" / "config.json").unlink()
     r = ds.materialize_variant("django__django-13344", {"instruction": GOOD}, tmp_path / "s", "F1v1")
     assert r["ok"] is False and "no hidden test names" in r["why"]
+
+
+def test_variant_refused_without_gold_patch_lines_to_check(tmp_path, monkeypatch):
+    ds = _ds(tmp_path, monkeypatch)
+    (tmp_path / "tasks" / "django__django-13344" / "solution" / "solve.sh").write_text("echo nothing\n")
+    r = ds.materialize_variant("django__django-13344", {"instruction": GOOD}, tmp_path / "s", "F1v1")
+    assert r["ok"] is False and "no gold-patch lines" in r["why"]
+
+
+def test_short_hidden_test_name_is_refused_by_word_and_scrubbed_from_findings(tmp_path, monkeypatch):
+    ds = _ds(tmp_path, monkeypatch)
+    cfgp = tmp_path / "tasks" / "django__django-13344" / "tests" / "config.json"
+    cfgp.write_text(json.dumps({"FAIL_TO_PASS": ["test_ab (m.C)"], "PASS_TO_PASS": []}))
+    r = ds.materialize_variant("django__django-13344", {"instruction": GOOD + " see test_ab."},
+                               tmp_path / "s", "F1v1")  # fmt: skip
+    assert r["ok"] is False and "hidden test" in r["why"]
+    assert "test_ab" in evidence.terms(["- test_ab (m.C)"])
+
+
+def test_variant_family_failure_is_a_recorded_no_fixture(tmp_path):
+    from pdrl_loop import staging
+
+    class DS:
+        def variant_family(self, ref):
+            raise OSError("git clone failed")
+
+    rec = staging.synthesize(None, DS(), {"finding_id": "F1"}, "t", tmp_path, n=4)
+    assert "variant family unavailable: OSError: git clone failed" in rec["no_fixture"]
+    assert rec["variants"] == []
 
 
 def test_variant_family_never_carries_tests_or_the_gold_patch(tmp_path, monkeypatch):
