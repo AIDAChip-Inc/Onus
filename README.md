@@ -102,7 +102,7 @@ The protocol in detail: [`docs/protocol.md`](docs/protocol.md).
 | Path | What |
 |------|------|
 | `src/pdrl_loop/` | the loop (`python -m pdrl_loop ...`), stdlib only so it ships to a VM as-is |
-| `src/pdrl_loop/adapters/` | datasets: `ext.py` (VerilogEval, RTLLM, CVDP, SGAnalog, AnalogCoder via `pdrl_bench`), `tb.py` (Terminal-Bench 2.1 via harbor), `exclusions.json`, the CVDP proxy-oracle record |
+| `src/pdrl_loop/adapters/` | datasets: `ext.py` (VerilogEval, RTLLM, CVDP, SGAnalog, AnalogCoder via `pdrl_bench`), `tb.py` (harbor datasets: Terminal-Bench 2.1, SWE-bench Verified; per-dataset profiles), `exclusions.json`, the CVDP proxy-oracle record |
 | `src/pdrl_loop/sandbox/` | Linux cage, egress proxy, analog tool exposure |
 | `src/pdrl_loop/configs/` | run profiles: `screen_claude`, `smoke_v2`, `full_claude`, `full_analogcoder`, `paper_analogcoder_claude` (pre-registered), `paper_sganalog_claude` (draft); `tb_pool_smoke_v2.txt` |
 | `src/pdrl_loop/plugins.py` | the optional agent-plugin interface (non-bare agents) |
@@ -260,6 +260,7 @@ python -m pdrl_loop prior-h0 --runs "$PDRL_STORE" --adapter ext:<ds> --csv fail
 | `ext:sganalog` | Apache-2.0 | sz008, sz009 (not scorable on ngspice-46) | sky130A; grading serialised per host |
 | `ext:analogcoder` | MIT | p23, p24 (upstream gold fails, `adapters/exclusions.json`) | p18-p20 fail the oracle; grading serialised |
 | `tb` (Terminal-Bench 2.1) | Apache-2.0; harbor Apache-2.0 | none | pinned by digest in `tb_pin.json` |
+| `tb:swebench-verified` (SWE-bench Verified) | MIT; harbor Apache-2.0; task repos per `swe_pin.json` (permissive only) | none | pinned by name@version and the harbor-datasets commit in `swe_pin.json` |
 
 Licences are re-checked at preflight from each pinned clone and recorded in every manifest. No
 research-only licences. MILO, B12 and GEPA numbers appear only as cited context rows

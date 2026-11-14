@@ -3,7 +3,9 @@
 #
 #   bash scripts/run_experiment.sh BENCHMARK KIND [options] [-- extra pdrl_loop run args]
 #
-#   BENCHMARK  verilogeval | rtllm | cvdp | sganalog | analogcoder | tb
+#   BENCHMARK  verilogeval | rtllm | cvdp | sganalog | analogcoder | tb | swebench
+#              (swebench = SWE-bench Verified through harbor, adapter tb:swebench-verified, pin
+#              src/pdrl_loop/swe_pin.json; same Docker VM and runner as tb)
 #   KIND       $0:   plan    local dry run of --for KIND (default full): the split, runs per
 #                            stage, cap arithmetic; no cloud, no key
 #                    verify  VM create + provision + the $0 oracle and cage checks, then teardown;
@@ -19,8 +21,9 @@
 #   --yes-spend      required for paid kinds: you accept spending up to --cap on model APIs
 #                    plus GCE compute for the VM's lifetime
 #   --vm NAME        VM name (default pdrl-<benchmark>-<kind>)
-#   --task-list FILE Terminal-Bench task names, one per line (required for tb; the smoke
-#                    pool is src/pdrl_loop/configs/tb_pool_smoke_v2.txt)
+#   --task-list FILE Terminal-Bench task names, one per line (required for tb except verify; the smoke
+#                    pool is src/pdrl_loop/configs/tb_pool_smoke_v2.txt), or SWE-bench Verified
+#                    instance ids (required for swebench; src/pdrl_loop/configs/swe_pool_screen.txt)
 #   --oracle FILE    plan only: oracle file (default results/oracle_2026-11-11/oracle_<b>.json)
 #   --keep-vm        do not tear the VM down at the end (default: sync, delete, verify)
 #   --machine TYPE   GCE machine type (default: n2-standard-16 EDA, n2-standard-8 TB; an EDA run
@@ -63,7 +66,8 @@ done
 case "$BENCH" in
   verilogeval|rtllm|cvdp|sganalog|analogcoder) ADAPTER="ext:$BENCH"; VMKIND=eda; MT=n2-standard-16 ;;
   tb) ADAPTER="tb"; VMKIND=tb; MT=n2-standard-8 ;;
-  *) die "unknown benchmark $BENCH (verilogeval rtllm cvdp sganalog analogcoder tb)" ;;
+  swebench) ADAPTER="tb:swebench-verified"; VMKIND=tb; MT=n2-standard-8; export PDRL_TB_PIN=swe_pin.json ;;
+  *) die "unknown benchmark $BENCH (verilogeval rtllm cvdp sganalog analogcoder tb swebench)" ;;
 esac
 MODEL_ARGS=()
 PLAN=0
@@ -99,8 +103,10 @@ if [[ ( "$KIND" == paper || "$KIND" == functional ) && $PLAN -eq 0 ]]; then
     || die "refused: $CONFIG pins no pre-registration (prereg_path + prereg_sha256); finish and pin its prereg first"
 fi
 POOL_ARGS=()
-if [[ "$BENCH" == tb && "$KIND" != verify ]]; then
-  [[ -n "$TASK_LIST" ]] || die "tb needs --task-list FILE (task names of the pinned dataset)"
+# tb verify without a list oracle-checks verify_tb.sh's default (Terminal-Bench) pool; swebench
+# always needs its instance list (that default pool is not in its dataset)
+if [[ "$VMKIND" == tb && ( "$KIND" != verify || -n "$TASK_LIST" || "$BENCH" == swebench ) ]]; then
+  [[ -n "$TASK_LIST" ]] || die "$BENCH needs --task-list FILE (task names of the pinned dataset)"
   [[ -f "$TASK_LIST" ]] || die "--task-list $TASK_LIST: no such file"
   POOL="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' "$TASK_LIST" | { grep -v '^$' || true; } | paste -sd, -)"
   [[ -n "$POOL" ]] || die "--task-list $TASK_LIST is empty"
@@ -135,12 +141,12 @@ run() { say "$@"; [[ $PRINT -eq 1 ]] || "$@"; }
 
 if [[ $PLAN -eq 1 ]]; then
   ORACLE_ARGS=()
-  if [[ "$BENCH" != tb ]]; then
+  if [[ "$VMKIND" != tb ]]; then
     ORACLE="${ORACLE:-$ROOT/results/oracle_2026-11-11/oracle_$BENCH.json}"
     ORACLE_ARGS=(--oracle-run "$ORACLE")
   fi
   # tb: the harbor oracle needs Docker (the VM); the local plan lists the pool unchecked
-  [[ "$BENCH" == tb ]] && ORACLE_ARGS=(--fake-model)
+  [[ "$VMKIND" == tb ]] && ORACLE_ARGS=(--fake-model)
   run env PYTHONPATH="$ROOT/src" "$PY" -m pdrl_loop run --adapter "$ADAPTER" --config "$CONFIG" \
     --cap-usd "${CAP:-1000}" --dry-run --runs-root "${PDRL_STORE:-$HOME/pdrl-runs}/_dryrun" \
     "${ORACLE_ARGS[@]+"${ORACLE_ARGS[@]}"}" "${POOL_ARGS[@]+"${POOL_ARGS[@]}"}" \

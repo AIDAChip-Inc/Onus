@@ -1,0 +1,14 @@
+django__django-10554
+django__django-12325
+django__django-13344
+django__django-14631
+django__django-15503
+django__django-15957
+sympy__sympy-13852
+sympy__sympy-18199
+sympy__sympy-17630
+pytest-dev__pytest-6197
+pytest-dev__pytest-10356
+astropy__astropy-14369
+astropy__astropy-13579
+scikit-learn__scikit-learn-25102

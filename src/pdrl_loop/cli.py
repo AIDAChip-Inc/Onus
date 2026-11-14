@@ -987,13 +987,14 @@ def resolve_tb(
     fake: bool,
     detected: str | None | bool = False,
 ) -> tuple[str, dict, str | None]:
-    """``tb`` / ``tb:<dataset>`` -> the pinned spec from tb_pin.json. Returns (adapter, record,
-    refusal). Refused: an unpinned or @latest spec, or a detected harbor version other than the
-    pin (paid runs), unless allow_unpinned."""
+    """``tb`` / ``tb:<dataset>`` -> the pinned spec from the dataset's pin file (tb_pin.json,
+    or swe_pin.json for ``tb:swebench-verified``). Returns (adapter, record, refusal). Refused:
+    an unpinned or @latest spec, or a detected harbor version other than the pin (paid runs),
+    unless allow_unpinned."""
     from pdrl_loop.results import load_tb_pin
 
-    pin = load_tb_pin()
     name = adapter.partition(":")[2]
+    pin = load_tb_pin(name)
     status = tb_pin_status()
     via = "spec"
     if name in ("", pin["dataset"], pin["spec"]):

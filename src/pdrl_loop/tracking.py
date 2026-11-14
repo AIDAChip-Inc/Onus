@@ -109,7 +109,9 @@ def grader_record(ds, loop_hash: str | None = None) -> dict | None:
 def dataset_slug(adapter: str) -> str:
     kind, _, name = adapter.partition(":")
     if kind == "tb":
-        return "terminal-bench"
+        from pdrl_loop.adapters.tb import harbor_dataset
+
+        return harbor_dataset(name).slug
     return re.sub(r"[^a-z0-9]+", "-", (name or kind).lower()).strip("-") or "dataset"
 
 
