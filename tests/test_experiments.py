@@ -32,6 +32,7 @@ MATRIX = [
     ("paper_analogcoder_claude", ["ext:analogcoder"], 120),
     ("paper_sganalog_claude", ["ext:sganalog"], 210),
     ("functional_sganalog_one", ["ext:sganalog"], 160),
+    ("functional_swebench", ["tb:swebench-verified"], 360),
 ]
 
 
@@ -56,7 +57,10 @@ def _dry(config, adapter, cap, tmp_path, monkeypatch, capsys, extra=()):
     if adapter.startswith("ext:"):
         argv += ["--oracle-run", str(ORACLES / f"oracle_{adapter[4:]}.json")]
     else:  # harbor and Docker are not here: the plan lists the pool without its oracle
-        argv += ["--task-pool", _tb_pool(), "--fake-model"]
+        pool = _tb_pool() if adapter == "tb" else ",".join(
+            n.split("#")[0].strip() for n in (CONFIGS / "swe_pool_screen.txt").read_text().splitlines()
+            if n.split("#")[0].strip())  # fmt: skip
+        argv += ["--task-pool", pool, "--fake-model"]
     if config == "smoke_v2":
         argv += ["--model", "claude-opus-4-8" if adapter == "tb" else "claude-opus-5-5"]
     rc = cli.main(argv)

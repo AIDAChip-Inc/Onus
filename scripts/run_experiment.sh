@@ -15,7 +15,8 @@
 #                    full    full PD-RL run, not pre-registered (config full_claude)
 #                    paper   pre-registered run (config paper_<benchmark>_claude; must pin a prereg)
 #                    functional  the full PD-RL method on ONE task (config
-#                            functional_<benchmark>_one; must pin a prereg; no paper claim)
+#                            functional_<benchmark>_one, or functional_<benchmark> when it exists:
+#                            swebench, three tasks; must pin a prereg; no paper claim)
 #
 #   --cap USD        hard model-spend cap (required for paid kinds; never defaulted)
 #   --yes-spend      required for paid kinds: you accept spending up to --cap on model APIs
@@ -85,7 +86,9 @@ case "$KIND" in
     else MODEL_ARGS=(--model claude-opus-5-5 --effort high); fi ;;
   full) PAID=1; CONFIG=full_claude; HOURS=36 ;;
   paper) PAID=1; CONFIG="paper_${BENCH}_claude"; HOURS=36 ;;
-  functional) PAID=1; CONFIG="functional_${BENCH}_one"; HOURS=12 ;;
+  functional) PAID=1; CONFIG="functional_${BENCH}_one"; HOURS=12
+    # a multi-task functional config (functional_<benchmark>.json) when the benchmark has one
+    [[ -f "$ROOT/src/pdrl_loop/configs/functional_${BENCH}.json" ]] && CONFIG="functional_${BENCH}" ;;
   *) die "unknown kind $KIND (plan verify screen smoke full paper functional)" ;;
 esac
 [[ $PLAN -eq 1 ]] && PAID=0

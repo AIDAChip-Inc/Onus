@@ -1,0 +1,159 @@
+{
+ "_note": "FUNCTIONAL CHECK, not a paper claim (prereg/functional_swebench.md, sha256 below). The FULL PD-RL method (loop.full_loop) on THREE SWE-bench Verified instances through harbor (tb:swebench-verified), plain Claude Code (harbor claude-code agent, appended-text harness): django__django-13344 (2/3), scikit-learn__scikit-learn-25102 (2/3), astropy__astropy-14369 (1/3) are searched and finaled (in-sample, stamped FUNCTIONAL CHECK). The jury reads each run's hidden test run (failing test names + traceback tails, adapters/swe_full.py) as grader evidence; fail-first variants are the same instance with the issue text rewritten (not new tasks), checked by the gold patch at $0 and kept only when the incumbent sometimes fails them; controls django__django-15503, django__django-15957, pytest-dev__pytest-6197; calibration 2 always-fail sympy + 2 always-pass django instances at k 2.",
+ "_budget": "dry run (bash scripts/run_experiment.sh swebench plan --for functional --task-list src/pdrl_loop/configs/swe_pool_screen.txt). Screen 2026-11-13 (k 3, Opus 5.5): mean $0.29 a try, max $0.88 (an always-pass calibration task, django-10554); on the searched tasks and controls, where the variant screen, A/B and final runs fall, task means $0.22-0.34 and the largest try $0.54, the plan range; wall 150-630 s a try (mean about 5.7 min).",
+ "profile": "functional-v1",
+ "agent": "bare",
+ "model": "claude-opus-5-5",
+ "effort": "high",
+ "seed": 20261114,
+ "split_mode": "functional",
+ "sizes": "3/0/3",
+ "full_pool": true,
+ "stratify": false,
+ "search_from_h0_fails": false,
+ "n_protected": 0,
+ "k_protect": 0,
+ "k_search": 4,
+ "rounds": 2,
+ "max_candidates": 2,
+ "k_ab": 5,
+ "k_final": 5,
+ "tolerance": 0.0,
+ "alpha": 0.05,
+ "n_boot": 2000,
+ "ci_level": 0.95,
+ "require_behaviour_spec": true,
+ "fixer_ignored_note": true,
+ "fixer_attempts": 3,
+ "timeout_s": 1800,
+ "max_turns": 60,
+ "run_ceiling_usd": 2.0,
+ "final_reserve_run_usd": 1.2,
+ "est_run_usd": 0.28,
+ "est_run_usd_range": "0.22,0.54",
+ "est_llm_usd": 0.6,
+ "parallel": 6,
+ "prior_h0": {
+  "tb:swebench-verified": {
+   "note": "screen 2026-11-13 swebench-verified-1/2-d1c6b40, k=3, Opus 5.5",
+   "slug": "swebench-verified",
+   "model": "claude-opus-5-5",
+   "only_runs": [
+    "swebench-verified-1-d1c6b40",
+    "swebench-verified-2-d1c6b40"
+   ],
+   "identity": {
+    "agent": "bare",
+    "driver": "harbor-claude-code",
+    "start": "open-start-tb"
+   },
+   "by_task": {
+    "django__django-10554": {
+     "n": 3,
+     "passes": 3
+    },
+    "django__django-12325": {
+     "n": 3,
+     "passes": 3
+    },
+    "django__django-13344": {
+     "n": 3,
+     "passes": 2
+    },
+    "pytest-dev__pytest-6197": {
+     "n": 3,
+     "passes": 3
+    },
+    "sympy__sympy-13852": {
+     "n": 3,
+     "passes": 0
+    },
+    "astropy__astropy-14369": {
+     "n": 3,
+     "passes": 1
+    },
+    "django__django-15503": {
+     "n": 3,
+     "passes": 3
+    },
+    "django__django-15957": {
+     "n": 3,
+     "passes": 3
+    },
+    "scikit-learn__scikit-learn-25102": {
+     "n": 3,
+     "passes": 2
+    },
+    "sympy__sympy-18199": {
+     "n": 3,
+     "passes": 0
+    }
+   }
+  }
+ },
+ "full_method": {
+  "tasks": [
+   "django__django-13344",
+   "scikit-learn__scikit-learn-25102",
+   "astropy__astropy-14369"
+  ],
+  "jury_mode": "findings",
+  "same_issue_min_overlap": 0.1,
+  "confirm_max": 2,
+  "require_failing_then_passing": true,
+  "jury": {
+   "grader_evidence": true
+  },
+  "calibration": {
+   "enabled": true,
+   "tasks": [
+    "sympy__sympy-13852",
+    "sympy__sympy-18199",
+    "django__django-10554",
+    "django__django-12325"
+   ],
+   "k": 2,
+   "batch": 4,
+   "catch_floor": 0.6,
+   "kept_pass_floor": 0.6,
+   "min_fail": 4,
+   "min_pass": 4,
+   "cause_floor": 0.6
+  },
+  "staging": {
+   "enabled": true,
+   "n_variants": 4,
+   "max_calls": 2
+  },
+  "controls": {
+   "n": 3,
+   "n_candidates": 3,
+   "expect_candidates": [
+    "django__django-15503",
+    "django__django-15957",
+    "pytest-dev__pytest-6197"
+   ],
+   "k_base": 3,
+   "max_sd": 0.1,
+   "kind_by_category": {}
+  },
+  "fail_first": {
+   "n_variants": 12,
+   "k_screen": 3,
+   "min_keep": 2,
+   "keep_always_fail": false,
+   "include_search_fails": true
+  },
+  "null_checks": {
+   "aa": 1,
+   "sham": 1,
+   "max_check_tasks": 4
+  },
+  "stopping": {
+   "rule": "two_rounds_no_new_high"
+  },
+  "est_run_min_range": "3,8"
+ },
+ "prereg_path": "prereg/functional_swebench.md",
+ "prereg_sha256": "2bc02346fc49511ea9aee875476c1d879106293a92d707657341fa2ac27fab69"
+}

@@ -165,6 +165,15 @@ file (each seat's answer status).
 `bash scripts/run_experiment.sh sganalog plan --for functional --cap 160` prints the plan;
 `bash scripts/run_experiment.sh sganalog functional --cap 160 --yes-spend` launches it.
 
+| Config | Status | Design | Cap | Spend | Time |
+|---|---|---|---|---|---|
+| `functional_swebench` | registered as a functional check (`prereg/functional_swebench.md`, sha256 pinned); not run | SWE-bench Verified through harbor (`tb:swebench-verified`, the 10-instance screen pool): django-13344 (2 in 3), scikit-learn-25102 (2 in 3), astropy-14369 (1 in 3) searched and finaled (`full_method.tasks`, in-sample, no claim); calibration 2 always-fail sympy + 2 always-pass django instances at k 2; controls django-15503, django-15957, pytest-6197 (registered); grader evidence = failing hidden tests + traceback tails (`adapters/swe_full.py`); fail-first variants = the same instance with the issue text rewritten (not new tasks; gold patch checked on each at $0); k_ab 5, k_final 5; `parallel` 6 | dry run: cap needed $212-355 (expected), up to $508 (worst) | $129-284 expected, $195-437 worst | 4.4-11.8 h expected, 6.7-17.8 h worst, + VM setup |
+
+`bash scripts/run_experiment.sh swebench plan --for functional --task-list
+src/pdrl_loop/configs/swe_pool_screen.txt` prints the plan; `bash scripts/run_experiment.sh
+swebench functional --cap <USD> --yes-spend --task-list src/pdrl_loop/configs/swe_pool_screen.txt`
+launches it (`functional_swebench.json` is picked over `functional_swebench_one`).
+
 ## Parallel tries
 
 `parallel` (config key, or `--parallel N`; default 1 = serial) runs up to N agent tries of a

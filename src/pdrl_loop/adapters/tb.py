@@ -254,9 +254,25 @@ class TerminalBench:
         # same stripping as save_transcripts (jury_snippets)
         self.strip_cmd_patterns = list(self.profile.strip)
         self._ids: list[str] = []
+        #: registered SWE-bench variants (full method): ref -> record (swe_full.materialize)
+        self._variants: dict[str, dict] = {}
+        #: set by runner(): a fake run never starts harbor (the variant oracle is not run)
+        self._fake = False
+        self._work: Path | None = None
+
+    @property
+    def is_swe(self) -> bool:
+        return self.profile.key == "swebench-verified"
+
+    def variant(self, ref: str) -> dict | None:
+        return self._variants.get(ref)
+
+    def source_of(self, ref: str) -> str:
+        v = self._variants.get(ref)
+        return v["src"] if v else ref
 
     def task_id(self, ref: str) -> str:
-        return tb_id(ref, self.profile.task_org)
+        return tb_id(self.source_of(ref), self.profile.task_org)
 
     def set_pool(self, ids: list[str]) -> None:
         if self.profile.key == "swebench-verified":
@@ -344,7 +360,83 @@ class TerminalBench:
             add_task_id(terms, self.task_id(t))
         return terms
 
+    # ---- full method (full_loop.py; SWE-bench Verified only: swe_full.py) -------------------
+    def control_features(self, ref: str) -> dict:
+        """Controls are drawn from the same benchmark, same repository first (``family``)."""
+        if not self.is_swe:
+            return {"category": None, "family": None, "size": None}
+        return {"category": "swebench", "family": swe_repo(self.source_of(ref)), "size": 0}
+
+    def grader_evidence(self, detail) -> str | None:
+        from pdrl_loop import evidence
+        from pdrl_loop.adapters import swe_full
+
+        return swe_full.render_evidence(detail) if self.is_swe else evidence.generic(detail)
+
+    def _task_dir(self, src: str) -> Path:
+        from pdrl_loop.adapters import swe_full
+        from pdrl_loop.results import load_tb_pin
+
+        commit = load_tb_pin("swebench-verified")["ref"]
+        cache = (self._work or Path(os.environ.get("PDRL_STORE") or Path.home() / "pdrl-runs")) / "_swe_tasks"
+        return swe_full.swe_task_dir(src, commit, cache)
+
+    def variant_family(self, ref: str) -> dict | None:
+        if not self.is_swe or ref in self._variants:
+            return None
+        from pdrl_loop.adapters import swe_full
+
+        return swe_full.family(ref, self._task_dir(ref), swe_repo(ref))
+
+    def variant_spec_help(self, ref: str) -> str:
+        from pdrl_loop.adapters import swe_full
+
+        return swe_full.SPEC_HELP
+
+    def materialize_variant(self, src_ref: str, spec: dict, root: Path, vid: str) -> dict:
+        from pdrl_loop.adapters import swe_full
+        from pdrl_loop.results import load_tb_pin
+
+        rec = swe_full.materialize(src_ref, self._task_dir(src_ref), spec, Path(root), vid,
+                                   commit=load_tb_pin("swebench-verified")["ref"])  # fmt: skip
+        if rec.get("ok"):
+            self.register_variant(rec)
+        return rec
+
+    def register_variant(self, rec: dict) -> None:
+        self._variants[rec["ref"]] = {k: rec[k] for k in ("ref", "src", "dir", "vid") if k in rec}
+
+    def unregister_variant(self, ref: str) -> None:
+        self._variants.pop(ref, None)
+
+    def variant_distinct(self, src_ref: str, ref: str) -> dict:
+        from pdrl_loop.adapters import swe_full
+
+        return swe_full.distinct(self._task_dir(src_ref), Path(self._variants[ref]["dir"]))
+
+    def oracle_check(self, ref: str, root: Path) -> dict:
+        """harbor's oracle agent (the gold patch) on a task or variant dir, graded by its hidden
+        tests ($0 model spend)."""
+        if self._fake:
+            return {"task": ref, "passed": True, "error": None, "source": "fake: oracle not run"}
+        job = safe(f"oracle-{ref}-{uuid.uuid4().hex[:6]}")
+        jobs = Path(root) / "jobs"
+        v = self._variants.get(ref)
+        src = ["-p", v["dir"]] if v else ["-d", self.dataset, "-i", self.task_id(ref)]
+        cmd = [harbor_bin(), "run", *src, "-a", "oracle", "-k", "1", "-n", "1", "-o", str(jobs),
+               "--job-name", job, "-y", "-q"]  # fmt: skip
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"task": ref, "passed": False, "error": f"{type(exc).__name__}: {exc}"}
+        reward = _job_reward(jobs / job)
+        ok = r.returncode == 0 and reward is not None and reward >= 1.0
+        return {"task": ref, "passed": ok, "reward": reward,
+                "error": None if ok else f"harbor rc={r.returncode} reward={reward}"}
+
     def runner(self, *, fake: bool, out: Path, guard: CostGuard, cfg: dict):
+        self._fake = bool(fake)
+        self._work = Path(cfg["work_root"]) if cfg.get("work_root") else None
         return (
             FakeTBRunner(self, out, cfg["seed"])
             if fake
@@ -462,7 +554,7 @@ class FakeTBRunner:
                     },
                 }
             ),
-            json.dumps({"type": "result", "result": "done" if good else "gave up"}),
+            json.dumps({"type": "result", "result": "done" if good else "I could not finish."}),
         ]
         rec = {
             "stage": stage,
@@ -488,6 +580,15 @@ class FakeTBRunner:
             "workspace": None,
             "error": None,
         }
+        if self.ds.is_swe:
+            rec["grade_detail"] = {
+                "patch_applied": True, "resolved": good, "n_passing_hidden_tests": 1 if good else 0,
+                "failing_hidden_tests": [] if good else [f"test_fake_{rep} (fake.tests.FakeTests)"],
+                "n_failing_hidden_tests": 0 if good else 1, "broken_existing_tests": [],
+                "n_broken_existing_tests": 0,
+                "traceback_tails": {} if good else {
+                    f"test_fake_{rep} (fake.tests.FakeTests)": "AssertionError: fake hidden check"},
+            }
         _with_context(rec, harness, lines)
         return save_transcripts(
             self.out, rec, lines, extra_cmd_patterns=self.ds.strip_cmd_patterns
@@ -523,13 +624,12 @@ class HarborRunner:
         budget: float | None = None,
     ) -> list[str]:
         model = self.cfg["model"]
+        v = self.ds.variant(ref) if hasattr(self.ds, "variant") else None
+        src = ["-p", v["dir"]] if v else ["-d", self.ds.dataset, "-i", self.ds.task_id(ref)]
         cmd = [
             harbor_bin(),
             "run",
-            "-d",
-            self.ds.dataset,
-            "-i",
-            self.ds.task_id(ref),
+            *src,
             "-a",
             "claude-code",
             "-m",
@@ -666,6 +766,10 @@ class HarborRunner:
             "harbor_cmd": [c if len(c) < 200 else c[:80] + "..." for c in cmd],
             "error": None if r.returncode == 0 else r.stderr[-500:],
         }
+        if self.ds.is_swe:  # the jury's grader evidence (swe_full.grade_detail); never the agent's
+            from pdrl_loop.adapters import swe_full
+
+            rec["grade_detail"] = swe_full.grade_detail(jobs / job)
         _with_context(rec, harness, info["stream"])
         _copy_grader_logs(jobs / job, self.out, rec)
         return save_transcripts(

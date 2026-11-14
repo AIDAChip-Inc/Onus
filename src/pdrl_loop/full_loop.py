@@ -72,6 +72,18 @@ def fm_get(cfg: dict, *path, default=None):
     return d
 
 
+def fm_tasks(cfg: dict) -> list[str]:
+    """The searched (and finaled) task(s) of a functional run: ``full_method.tasks`` (a list) or
+    the single ``full_method.task``, in that order of preference, without duplicates."""
+    ts = fm_get(cfg, "tasks")
+    if ts is None:
+        t = fm_get(cfg, "task")
+        ts = [t] if t else []
+    if isinstance(ts, str):
+        ts = [ts]
+    return list(dict.fromkeys(str(t) for t in ts if t))
+
+
 def fail_first_cfg(cfg: dict) -> dict | None:
     """The fail-first case synthesis of a full-method run (``full_method.fail_first``), or None
     when off. On by default whenever ``full_method`` is set; ``{"enabled": false}`` turns it off
@@ -123,30 +135,36 @@ def screen_keep(passes: int, n: int, keep_always_fail: bool) -> tuple[bool, str]
     return False, f"ceiling: incumbent passed {n}/{n}, nothing to gain"
 
 
-def functional_split(ds, pool: list[str], task: str, by_task: dict, cal_tasks: list[str],
+def functional_split(ds, pool: list[str], task, by_task: dict, cal_tasks: list[str],
                      n_candidates: int, expect_candidates: list[str] | None = None) -> dict:
-    """The functional split (module docstring), shared by the loop and the dry run. With
+    """The functional split (module docstring), shared by the loop and the dry run. ``task`` is
+    one task id or a list of them (``fm_tasks``): each is searched and finaled. With
     ``expect_candidates`` (config ``full_method.controls.expect_candidates``, the list the prereg
     names) the drawn control candidates must be exactly that list, in order: a host whose task
     metadata ranks them differently refuses (ValueError) instead of silently deviating."""
-    if task not in pool:
-        raise ValueError(f"functional task {task!r} is not oracle-valid on this host")
+    tasks = [task] if isinstance(task, str) else list(dict.fromkeys(task or []))
+    if not tasks:
+        raise ValueError("no functional task")
+    for t in tasks:
+        if t not in pool:
+            raise ValueError(f"functional task {t!r} is not oracle-valid on this host")
     always = [t for t in pool if (by_task.get(t) or {}).get("n") and
               by_task[t]["passes"] == by_task[t]["n"]]
     missing = [t for t in dict.fromkeys(cal_tasks or []) if t not in pool]
     if missing:
         raise ValueError(f"registered calibration task(s) {missing} are not oracle-valid on this host")
-    if task in (cal_tasks or []):
-        raise ValueError(f"functional task {task!r} is also a registered calibration task")
+    for t in tasks:
+        if t in (cal_tasks or []):
+            raise ValueError(f"functional task {t!r} is also a registered calibration task")
     cal = list(dict.fromkeys(cal_tasks or []))
-    cands = ctl.nearby(ds, [task], always, n=n_candidates, exclude=cal)
+    cands = ctl.nearby(ds, tasks, always, n=n_candidates, exclude=cal)
     if expect_candidates:
         got = [x["task"] for x in cands]
         if got != list(expect_candidates):
             raise ValueError(f"control candidates {got} are not the registered "
                              f"{list(expect_candidates)} (controls.expect_candidates)")
     return {
-        "split": {"search": [task], "val": [], "test": [task], "protected": []},
+        "split": {"search": tasks, "val": [], "test": tasks, "protected": []},
         "calib_tasks": cal,
         "control_candidates": cands,
     }
@@ -159,6 +177,7 @@ def functional_counts(cfg: dict, *, n_cal: int, n_ctrl_cand: int) -> dict:
     rounds = int(cfg.get("rounds") or 1)
     m = int(cfg.get("max_candidates") or 1)
     k_s, k_ab, k_f = int(cfg["k_search"]), int(cfg["k_ab"]), int(cfg["k_final"])
+    n_t = max(1, len(fm_tasks(cfg)))  # searched = finaled tasks
     nv = int(fm_get(cfg, "staging", "n_variants", default=4))
     nc = int(fm_get(cfg, "controls", "n", default=3))
     kb = int(fm_get(cfg, "controls", "k_base", default=3))
@@ -169,20 +188,20 @@ def functional_counts(cfg: dict, *, n_cal: int, n_ctrl_cand: int) -> dict:
     n_sh = int(fm_get(cfg, "null_checks", "sham", default=0))
     ff = fail_first_cfg(cfg)
     screen = ff["n_variants"] * ff["k_screen"] if ff else 0
-    n_in = 1 if ff and ff["include_search_fails"] else 0  # the one searched task
+    n_in = n_t if ff and ff["include_search_fails"] else 0  # the searched task(s), at most
     nv_ab = min(nv, ff["max_keep"]) if ff else nv
     out = {}
     mf = int(fm_get(cfg, "staging", "max_findings", default=m))
     for label, cands in (("expected", rounds), ("worst", rounds * m)):
         n_find = rounds if label == "expected" else rounds * mf  # screens run per staged finding
         stages = {
-            "search (H0 / incumbent on the task)": rounds * k_s,
+            "search (H0 / incumbent on the task)": rounds * k_s * n_t,
             "calibration runs (H0, held aside)": n_cal * kc,
             "control qualification (H0, k_base)": n_ctrl_cand * kb,
             "fail-first screen (incumbent on each variant, k_screen)": n_find * screen,
             "A/B (variants + controls, both arms)": cands * 2 * (nv_ab + n_in + nc) * k_ab,
             "A/A + sham-harm (both arms)": (n_aa + n_sh) * 2 * (min(nv, nc_tasks) + nc) * k_ab,
-            "final (H0 vs H-PD on the task)": 2 * k_f,
+            "final (H0 vs H-PD on the task)": 2 * k_f * n_t,
         }
         llm = {
             "calibration (3 seats x batches, + one answer-now retry each)":
@@ -247,11 +266,11 @@ class FullMethodMixin:
         if c.get("search_from_h0_fails"):
             raise Halt("split (functional): search_from_h0_fails is not used with the full method "
                        "(the searched task is fixed)", error_class="SplitMismatch")
-        task = self._fmv("task")
+        tasks = fm_tasks(c)
         by_task = (c.get("prior_h0") or {}).get("by_task") or {}
         try:
             sp = functional_split(
-                self.ds, pool, task, by_task, self._fmv("calibration", "tasks", default=[]) or [],
+                self.ds, pool, tasks, by_task, self._fmv("calibration", "tasks", default=[]) or [],
                 int(self._fmv("controls", "n_candidates", default=ctl.DEFAULTS["n_candidates"])),
                 self._fmv("controls", "expect_candidates"),
             )
@@ -266,7 +285,7 @@ class FullMethodMixin:
         }
         body = {
             "dataset": self.ds.name, "seed": c["seed"], "split_mode": "functional",
-            "in_sample": True, "label": FUNCTIONAL_LABEL, "sizes": [1, 0, 1],
+            "in_sample": True, "label": FUNCTIONAL_LABEL, "sizes": [len(tasks), 0, len(tasks)],
             "pool_size": len(pool), "exclude": sorted(excl), "split": split,
             "calib_tasks": sp["calib_tasks"], "control_candidates": sp["control_candidates"],
             "prior_source": {k: v for k, v in (c.get("prior_h0") or {}).items() if k != "by_task"},
@@ -279,12 +298,13 @@ class FullMethodMixin:
         h0 = self._create_h0()
         self._mark(
             "split", split=split, split_sha256=body["sha256"],
-            registered_sha256=body["registered_sha256"], search_candidates=[task],
+            registered_sha256=body["registered_sha256"], search_candidates=list(tasks),
             calib_tasks=sp["calib_tasks"],
             control_candidates=[x["task"] for x in sp["control_candidates"]],
             full_method_registered=sha256_obj(c.get("full_method")),
             H0=str(h0.root), incumbent=str(h0.root),
-            sizes={"search": 1, "val": 0, "test": 1, "protected": 0, "screen": 1},
+            sizes={"search": len(tasks), "val": 0, "test": len(tasks), "protected": 0,
+                   "screen": len(tasks)},
         )
 
     # ---- h0 extras ---------------------------------------------------------------------------
@@ -508,7 +528,7 @@ class FullMethodMixin:
         # stage every confirmed finding (case + validated variants)
         staged = self.state.setdefault("staged", {})
         run_ids = [r["run_id"] for r in recs]
-        task = (self.state.get("split") or {}).get("search", [None])[0]
+        search0 = (self.state.get("split") or {}).get("search", [None])[0]
         # at most max_findings NEW findings are synthesized per jury (default max_candidates: the
         # candidates a round can try), so the round pre-check's synthesis allowance is a bound
         cap = int(self._fmv("staging", "max_findings", default=int(self.cfg.get("max_candidates") or 1)))
@@ -518,11 +538,13 @@ class FullMethodMixin:
             if fid in staged:
                 continue
             if n_new >= cap:
-                staged[fid] = {"case": staging.staged_case(self.ds.name, f, task, [], None), "variants": [],
+                staged[fid] = {"case": staging.staged_case(self.ds.name, f, search0, [], None), "variants": [],
                                "dropped": [], "no_fixture": f"not synthesized: over the {cap} new finding(s) "
                                "staged per jury", "finding": fnd.to_fixer_finding(f)}
                 continue
             n_new += 1
+            # the finding's source task: the task of its first cited run (several searched tasks)
+            task = next((recs[i - 1]["task"] for i in f.get("runs") or [] if 0 < i <= len(recs)), search0)
             fam = self.ds.variant_family(task) if hasattr(self.ds, "variant_family") else None
             case = staging.staged_case(self.ds.name, f, task, [run_ids[i - 1] for i in f["runs"]], fam)
             ff = fail_first_cfg(self.cfg)
