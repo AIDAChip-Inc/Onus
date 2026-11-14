@@ -56,16 +56,18 @@ class _UpstreamFeatures:
 
 def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, hi: float,
                     call: float) -> dict:
-    from pdrl_loop.full_loop import fm_get, functional_counts, functional_split
+    from pdrl_loop.full_loop import fm_get, fm_tasks, functional_counts, functional_split
     from pdrl_loop.plan import cap_needed_usd, final_reserve_usd, parallel_of
 
     by_task = (cfg.get("prior_h0") or {}).get("by_task") or {}
-    task = fm_get(cfg, "task")
+    tasks = fm_tasks(cfg)
+    task = tasks[0] if len(tasks) == 1 else tasks
     n_cand = int(fm_get(cfg, "controls", "n_candidates", default=5))
     cal = fm_get(cfg, "calibration", "tasks", default=[]) or []
     note = None
-    if task not in ids:  # the launch gate: a task that is not oracle-valid refuses here
-        raise PlanRefused(f"functional task {task!r} is not oracle-valid ({src.get('source')})")
+    for t in tasks:  # the launch gate: a task that is not oracle-valid refuses here
+        if t not in ids:
+            raise PlanRefused(f"functional task {t!r} is not oracle-valid ({src.get('source')})")
     try:
         feats = ds if hasattr(ds, "control_features") else _UpstreamFeatures(a.adapter)
     except (OSError, ValueError) as exc:  # no upstream checkout on this host: counts only
@@ -83,14 +85,16 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
                 "stage on the VM lists them and halts before any run if they are not "
                 "controls.expect_candidates; counted at n_candidates")
         missing = [t for t in dict.fromkeys(cal) if t not in ids]
-        if missing or task in cal:
+        both = [t for t in tasks if t in cal]
+        if missing or both:
             why = ([f"not oracle-valid here: {missing}"] if missing else []) + (
-                [f"includes the functional task {task!r}"] if task in cal else [])
+                [f"includes the functional task(s) {both}"] if both else [])
             raise PlanRefused("functional split: registered calibration tasks " + "; ".join(why))
         sp = {"calib_tasks": list(dict.fromkeys(cal)), "control_candidates": []}
     cnt = functional_counts(cfg, n_cal=len(sp["calib_tasks"]),
                             n_ctrl_cand=len(sp["control_candidates"]) or n_cand)
-    reserve = final_reserve_usd({**cfg, "n_test": 1}, call)
+    n_t = len(tasks)
+    reserve = final_reserve_usd({**cfg, "n_test": n_t}, call)
     llm_usd = float(cfg.get("est_llm_usd") or 0.5)
     p = parallel_of(cfg)
     lo_min, hi_min = (float(x) for x in str(fm_get(cfg, "est_run_min_range") or "2,4").split(","))
@@ -106,14 +110,15 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
             **c,
             "usd_low": usd_lo,
             "usd_high": usd_hi,
-            "cap_needed_low": cap_needed_usd(row, usd_lo, lo, {**cfg, "n_test": 1}, call, reserve),
-            "cap_needed_high": cap_needed_usd(row, usd_hi, hi, {**cfg, "n_test": 1}, call, reserve),
+            "cap_needed_low": cap_needed_usd(row, usd_lo, lo, {**cfg, "n_test": n_t}, call, reserve),
+            "cap_needed_high": cap_needed_usd(row, usd_hi, hi, {**cfg, "n_test": n_t}, call, reserve),
             "wall_hours": [round(waves * lo_min / 60 + 0.25, 1), round(waves * hi_min / 60 + 0.75, 1)],
             "waves": waves,
         }
-    by = {t: by_task.get(t) for t in [task] + sp["calib_tasks"] + [x["task"] for x in sp["control_candidates"]]}
+    by = {t: by_task.get(t) for t in tasks + sp["calib_tasks"] + [x["task"] for x in sp["control_candidates"]]}
     return {
-        "dry_run": True, "spend_usd": 0.0, "dataset": a.adapter, "mode": "full method, functional (one task)",
+        "dry_run": True, "spend_usd": 0.0, "dataset": a.adapter,
+        "mode": "full method, functional (one task)" if n_t == 1 else f"full method, functional ({n_t} tasks)",
         "task": task, "prior_record": by, "calib_tasks": sp["calib_tasks"],
         "control_candidates": sp["control_candidates"], "control_note": note, "oracle": {"source": src.get("source"), "n_valid": len(ids)},
         "per_run_usd": [lo, hi], "llm_call_usd": llm_usd, "call_bound_usd": call, "parallel": p,
@@ -125,8 +130,9 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
 
 def print_plan(pl: dict) -> None:
     w = sys.stdout.write
-    w(f"DRY RUN ($0, no agent run, no model call) dataset={pl['dataset']} {pl['mode']}: task "
-      f"{pl['task']} (prior H0 {pl['prior_record'].get(pl['task'])})\n")
+    ts = pl["task"] if isinstance(pl["task"], list) else [pl["task"]]
+    w(f"DRY RUN ($0, no agent run, no model call) dataset={pl['dataset']} {pl['mode']}: task{'' if len(ts) == 1 else 's'} "
+      + ", ".join(f"{t} (prior H0 {pl['prior_record'].get(t)})" for t in ts) + "\n")
     if pl.get("control_note"):
         w(f"  NOTE {pl['control_note']}\n")
     w(f"  calibration tasks (held aside): {pl['calib_tasks']}\n")

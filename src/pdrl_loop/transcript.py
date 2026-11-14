@@ -145,8 +145,12 @@ def grade_snippets(detail) -> list[str]:
     # grader found in the agent's workspace (path -> the agent's text): the paths are named by
     # the task prompt and the text is the agent's, so neither is grader output (paid smoke
     # 2026-11-08, cvdp-7-7140564: "rtl/cvdp_copilot_apb_gpio.sv" in the agent's own Bash
-    # heredoc halted the jury as a leak).
-    skip = re.compile(r"sample|source|path|dir|file|answer|code|found", re.I)
+    # heredoc halted the jury as a leak). ``*_test_ids`` (SWE-bench, adapters/swe_full.py) are
+    # test identifiers of the task's repository: the agent lists and runs those tests itself
+    # (``test_x (mod.Class) ... ok`` in its own tool output contains the id), and harbor's
+    # verifier never writes into the agent's stream; the failing tests' traceback tails, the
+    # verifier's own output, stay checked.
+    skip = re.compile(r"sample|source|path|dir|file|answer|code|found|_test_ids$", re.I)
 
     def walk(x):
         if isinstance(x, dict):

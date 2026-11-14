@@ -43,6 +43,7 @@ LOG_KEYS = ("stage", "reason", "missing_outputs", "passfail", "num_mismatch", "m
             "log_tail", "execution_error_info", "error")
 LOG_TAIL = 1500
 _BRACKET = re.compile(r"\[([^\[\]]+)\]")
+_TEST_ID = re.compile(r"\btest_\w{2,}")
 #: one rendered terminal count (``2x nfet_01v8 gate``, ``1x r terminal``): a reference-derived
 #: atom even when a judge paraphrases the line around it
 TERMINAL_ATOM = re.compile(
@@ -107,6 +108,8 @@ def terms(evidences) -> list[str]:
             if len(ln) >= 16:
                 out.add(ln)
             out.update(m for m in _BRACKET.findall(ln) if len(m.strip()) >= 16)
+            # test function identifiers (SWE-bench hidden tests: ``test_x``), whatever their length
+            out.update(_TEST_ID.findall(ln))
     return sorted(out, key=len, reverse=True)
 
 

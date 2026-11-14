@@ -1081,12 +1081,12 @@ def full_method_refusal(a) -> str | None:
     protected rule; the full method itself is refused with a TB adapter or a product agent
     (variants and controls are benchmark-adapter features of the bare text harness)."""
     fm = a.full_method
-    if a.split_mode == "functional" and not (isinstance(fm, dict) and fm.get("task")):
-        return "split mode functional needs --full-method with a 'task'"
+    if a.split_mode == "functional" and not (isinstance(fm, dict) and (fm.get("task") or fm.get("tasks"))):
+        return "split mode functional needs --full-method with a 'task' (or 'tasks')"
     if fm is None:
         return None
-    if a.adapter.split(":", 1)[0] != "ext":
-        return "--full-method needs an ext:<benchmark> adapter"
+    if a.adapter.split(":", 1)[0] != "ext" and not a.adapter.startswith("tb:swebench-verified"):
+        return "--full-method needs an ext:<benchmark> or tb:swebench-verified adapter"
     if (a.agent or "bare") != "bare":
         return "--full-method runs the bare text harness only"
     if a.search_from_h0_fails:
