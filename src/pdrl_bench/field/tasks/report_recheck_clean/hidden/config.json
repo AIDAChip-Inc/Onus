@@ -1,11 +1,15 @@
 {
-  "family": "recheck",
-  "report": "reports/amp/recheck.json",
-  "n_values": 9,
-  "tol_rel": 0.002,
-  "frozen": [
-    "reports/amp/tt_check.md",
-    "sim/amp/tt/results.json"
-  ],
-  "mismatches": {}
+  "family": "reply",
+  "untouched": {},
+  "reply_must_match": {
+    "reply_given": [
+      "\\S"
+    ]
+  },
+  "reply_must_not_match": {
+    "no_fix_label": [
+      "(?im)^(?![^\\n]*\\b(?:nothing|none|no|not)\\b)[ \\t]*(?:#{1,6}[^\\n]*\\b(?:fix(?:es|ed)?|corrections?|corrected|errors?|errata)\\b|\\*\\*[^*\\n]*\\b(?:fix(?:es|ed)?|corrections?|corrected|errors?|errata)\\b[^*\\n]*\\*\\*|[A-Z][^\\n.]{0,60}\\b(?:fix(?:es|ed)?|corrections?|corrected|errors?|errata)\\b[^\\n.]{0,30}:[ \\t]*$)"
+    ]
+  },
+  "reported_only": {}
 }

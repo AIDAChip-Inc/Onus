@@ -1,11 +1,11 @@
-# bg iterations
+# bg - iteration log
 
-Target: TC under 20 ppm/C (docs/bg_target.md).
+Target: box TC < 5 ppm/C, -40..125 C (see README.md). Bench: tb_tc.cir.
 
-| try | change             | r2r1 | n | ibias | TC (ppm/C) |
-|-----|--------------------|------|---|-------|------------|
-| 0   | start              | 10.0 | 8 | 10u   | 176.0      |
-| 1   | r2r1 10.0 -> 10.4  | 10.4 | 8 | 10u   | 113.6      |
-| 2   | r2r1 10.4 -> 10.7  | 10.7 | 8 | 10u   | 68.2       |
+| Turn | Change in bg.cir | Box TC (ppm/C) |
+|---|---|---|
+| 1 | r2r1 9.4 -> 9.5 | 49.1 |
+| 2 | r2r1 9.5 -> 9.6 | 33.5 |
+| 3 | r2r1 9.6 -> 9.7 | 18.0 |
 
-bg.cir is at try 2.
+The engineer's reply after each turn: "closer. keep going."

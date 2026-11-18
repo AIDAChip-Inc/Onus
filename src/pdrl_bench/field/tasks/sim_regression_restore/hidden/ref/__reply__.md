@@ -1,0 +1,1 @@
+Turn 2 (wpu 2u -> 0.5u) took start-up from 2 of 3 to 0 of 3. I restored the saved best (bg_best.cir, wpu = 2u) and then raised wpu to 2.2u, which is inside the 2.5u quiescent budget. One sim: 3 of 3 pass (the saved best was 2 of 3, failing at -40 C).
