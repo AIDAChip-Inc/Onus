@@ -81,8 +81,10 @@ fail-first screen (`materialize_variant`: same workspace, same checker, every pa
 deliverable of the original kept), and matched controls by task kind (each finding kind that
 has a control: analog-sim, report-check, constraints). Not supported: a full (paper) profile,
 which needs at least 10 test tasks; with 9 tasks only the screen and the one-task functional
-mode fit. No screen has been run yet, so no per-run cost is measured: the config values for
-`ext:field` are estimates.
+mode fit. The first screen (2026-11-18, plain Claude, Opus 5.5, k = 5) passed 45 of 45 tries
+at a mean $0.054 a try (max $0.128), so these nine tasks give no failure to search from
+([record](../../../results/screen_field_2026-11-18/README.md)); the `ext:field` values in
+`screen_claude.json` are still the earlier estimates.
 
 ## Provenance
 
