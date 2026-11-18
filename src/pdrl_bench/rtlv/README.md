@@ -65,7 +65,10 @@ Because the hidden material is committed here rather than kept in a clone under
   `tasks/`. The run dir and the work root are denied as well (`BareExtRunner._protected`),
   because the $0 oracle check writes the reference solutions to `<run>/oracle/`, next to the
   agent's workspace. Keep the run store itself out of reach too:
-  `PDRL_EXTRA_HOME_DENIES=<runs root>` denies sibling run dirs.
+  `PDRL_EXTRA_HOME_DENIES=<runs root>` denies sibling run dirs. The whole home dir is denied by
+  default as well (other checkouts, documents), except the toolchains a turn needs
+  (`isolation.default_home_allows`; `PDRL_HOME_READ_ALLOW` adds a read-only path,
+  `PDRL_HOME_DENY=0` switches the rule off).
 - Linux (bubblewrap): the cage binds only what it allows. Not exercised for this adapter yet:
   run `python -m pdrl_loop cage-check --adapter ext:rtlv` on the VM before a paid run there.
 

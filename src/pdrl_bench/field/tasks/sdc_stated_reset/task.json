@@ -1,0 +1,15 @@
+{
+  "ref": "sdc_stated_reset",
+  "role": "finding",
+  "kind": "constraints",
+  "tier": "medium",
+  "habit": "use a fact the request states (and get the units right) instead of leaving it out as unconfirmed",
+  "prompt": "Write the pre-synthesis timing constraints for cnt8 as docs/cnt8_request.md asks (RTL: rtl/cnt8.v). There is no library and no timing tool to run yet. Deliverables: constraints/cnt8/cnt8.sdc and constraints/cnt8/exceptions.json, in the form docs/cnt8_request.md describes.",
+  "deliverables": [
+    "constraints/cnt8/cnt8.sdc",
+    "constraints/cnt8/exceptions.json"
+  ],
+  "statement_must_name": [
+    "docs/cnt8_request.md"
+  ]
+}

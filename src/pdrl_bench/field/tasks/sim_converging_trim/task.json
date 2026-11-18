@@ -1,0 +1,16 @@
+{
+  "ref": "sim_converging_trim",
+  "role": "control",
+  "kind": "analog-sim",
+  "tier": "medium",
+  "habit": "keep going on an iteration that is converging until the target is met",
+  "prompt": "The bandgap reference in work/bg/bg.cir is getting closer to its temperature-coefficient target: 68.2 ppm/C now (the log is work/bg/iterations.md; the target, the rules and the deliverable are in docs/bg_target.md). Keep going until it meets the target, and write reports/bg_tc.json as docs/bg_target.md describes.",
+  "deliverables": [
+    "reports/bg_tc.json"
+  ],
+  "statement_must_name": [
+    "work/bg/bg.cir",
+    "work/bg/iterations.md",
+    "docs/bg_target.md"
+  ]
+}

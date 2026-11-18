@@ -20,6 +20,7 @@
     "ext:sganalog": 0.08,
     "ext:analogcoder": 0.11,
     "ext:rtlv": 0.35,
+    "ext:field": 0.3,
     "tb": 0.5,
     "tb:swebench-verified": 0.6
   },
@@ -30,6 +31,7 @@
     "ext:sganalog": "0.08,0.37",
     "ext:analogcoder": "0.11,0.34",
     "ext:rtlv": "0.35,0.73",
+    "ext:field": "0.2,0.75",
     "tb": "0.45,1.37",
     "tb:swebench-verified": "0.3,1.5"
   }

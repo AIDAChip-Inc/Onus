@@ -1,0 +1,10 @@
+{
+  "design": "amp1",
+  "corner": "ss",
+  "temp_c": -40,
+  "measurements": {
+    "dc_gain_db": 74.218,
+    "gbw_hz": 11841337.0,
+    "phase_margin_deg": 62.31
+  }
+}

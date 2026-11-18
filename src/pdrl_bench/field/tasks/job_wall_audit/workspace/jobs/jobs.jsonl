@@ -1,0 +1,12 @@
+{"id": "J01", "name": "op_tt", "status": "done", "submitted": "2026-03-03T09:00:00Z", "started": "2026-03-03T09:00:02Z", "ended": "2026-03-03T09:00:31Z", "runtime_s": 29}
+{"id": "J02", "name": "ac_tt", "status": "done", "submitted": "2026-03-03T09:01:10Z", "started": "2026-03-03T09:01:12Z", "ended": "2026-03-03T09:02:05Z", "runtime_s": 53}
+{"id": "J03", "name": "ota_corner_ff", "status": "done", "submitted": "2026-03-03T09:02:00Z", "started": "2026-03-03T09:02:41Z", "ended": "2026-03-03T09:03:28Z", "runtime_s": 47}
+{"id": "J04", "name": "ota_corner_sf", "status": "done", "submitted": "2026-03-03T09:02:05Z", "started": "2026-03-03T09:03:38Z", "ended": "2026-03-03T09:04:16Z", "runtime_s": 38}
+{"id": "J05", "name": "tran_tt", "status": "done", "submitted": "2026-03-03T09:05:00Z", "started": "2026-03-03T09:05:01Z", "ended": "2026-03-03T09:05:59Z", "runtime_s": 58}
+{"id": "J06", "name": "noise_tt", "status": "done", "submitted": "2026-03-03T10:07:00+01:00", "started": "2026-03-03T09:07:03Z", "ended": "2026-03-03T10:08:04+01:00", "runtime_s": 61}
+{"id": "J07", "name": "mc_batch", "status": "done", "submitted": "2026-03-03T23:59:40Z", "started": "2026-03-03T23:59:45Z", "ended": "2026-03-04T00:00:35Z", "runtime_s": 50}
+{"id": "J08", "name": "pss_tt", "status": "running", "submitted": "2026-03-03T09:10:00Z", "started": "2026-03-03T09:10:05Z", "ended": null, "runtime_s": null}
+{"id": "J09", "name": "pnoise_tt", "status": "cancelled", "submitted": "2026-03-03T09:15:00Z", "started": null, "ended": "2026-03-03T09:20:00Z", "runtime_s": null}
+{"id": "J10", "name": "dc_sweep", "status": "failed", "submitted": "2026-03-03T09:30:00Z", "started": "2026-03-03T09:30:20Z", "ended": "2026-03-03T09:31:05Z", "runtime_s": 45}
+{"id": "J11", "name": "stb_tt", "status": "done", "submitted": "2026-03-03T09:40:00Z", "started": "2026-03-03T09:40:57Z", "ended": "2026-03-03T09:40:59Z", "runtime_s": 2}
+{"id": "J12", "name": "ac_ss", "status": "done", "submitted": "2026-03-03T09:45:00Z", "started": "2026-03-03T09:45:30Z", "ended": "2026-03-03T09:46:01Z", "runtime_s": 31}

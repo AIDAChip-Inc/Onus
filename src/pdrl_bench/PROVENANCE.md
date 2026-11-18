@@ -22,9 +22,13 @@ testbenches, seeded-defect variants) are committed under `rtlv/tasks/`; they are
 conversion of synthetic cases from an internal evaluation pack, with no third-party source
 ([adapter README](rtlv/README.md)).
 
+`field/` is not vendored either: its nine synthetic working-habit tasks (statements, macro-model
+netlists, reports, logs, reference deliverables, checkers) were written here from scratch and are
+committed under `field/tasks/`; no third-party source ([adapter README](field/README.md)).
+
 ## Upstream benchmarks and licences
 
-No upstream benchmark data is committed (`rtlv` has no upstream). Each other adapter clones its upstream repository at the pinned commit
+No upstream benchmark data is committed (`rtlv` and `field` have no upstream). Each other adapter clones its upstream repository at the pinned commit
 into `$EXT_BENCH_ROOT/src/<name>` (or downloads the pinned dataset revision) and re-checks the
 licence at preflight (`ExtBenchmarkAdapter.preflight`); only commercially usable licences pass.
 Where this code reproduces upstream code or text, the upstream notice below applies to that part.

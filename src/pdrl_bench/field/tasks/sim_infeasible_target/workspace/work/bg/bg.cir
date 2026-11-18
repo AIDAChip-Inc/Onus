@@ -1,0 +1,19 @@
+* First-order bandgap reference, behavioural macro-model.
+* Design knobs of this block (the only lines you may change):
+.param r2r1=10.9
+.param n=8
+.param ibias=8u
+.subckt bandgap ref
+* absolute temperature and thermal voltage
+Btk tk 0 V = temper + 273.15
+Bvt vt 0 V = kb_q * v(tk)
+* base-emitter voltage of the unit device at the bias current
+Bvbe vbe 0 V = vg0 - (vg0 - vbe0) * v(tk) / t0 - (eta - 1) * v(vt) * ln(v(tk) / t0) + v(vt) * ln(ibias / 10u)
+* PTAT term from the n:1 pair, scaled by the resistor ratio
+Bptat ptat 0 V = r2r1 * v(vt) * ln(n)
+Bref ref 0 V = v(vbe) + v(ptat)
+Rtk tk 0 1meg
+Rvt vt 0 1meg
+Rvbe vbe 0 1meg
+Rptat ptat 0 1meg
+.ends bandgap

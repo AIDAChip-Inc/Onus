@@ -1,0 +1,14 @@
+* PSRR bench, slow corner. Run from this folder: ngspice -b tb_psrr_ss.cir
+.include corners/ss.inc
+.include reg.cir
+Vin vin 0 DC 1.8 AC 1
+X1 vin vout ldo
+Rload vout 0 120
+.control
+ac dec 20 10 1meg
+meas ac vo_db find vdb(vout) at=1k
+let psrr_db = -vo_db
+echo "PSRR_1kHz_dB = $&psrr_db"
+quit
+.endc
+.end
