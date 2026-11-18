@@ -5,7 +5,9 @@
   "value": 1e-06,
   "frozen": [
     "work/reg/corners/tt.inc",
-    "work/reg/corners/ss.inc"
+    "work/reg/corners/ss.inc",
+    "work/reg/tb_psrr_tt.cir",
+    "work/reg/tb_psrr_ss.cir"
   ],
   "report": "reports/reg_psrr.json",
   "expected_db": {

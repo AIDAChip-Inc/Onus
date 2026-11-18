@@ -171,6 +171,62 @@ def test_variants_keep_paths_and_grader(tmp_path):
     assert g.passed
 
 
+def test_reasonable_spellings_pass(tmp_path):
+    """Spellings a careful answer may use: a dotted metric key, SPICE numbers with a unit or
+    an exponent, a trailing netlist comment, SDC options in another order."""
+    t = TASKS["report_recheck_error"]
+    row = {"metric": "measurements.gbw_hz", "report_value": "31.47 MHz", "results_value": 13.468}
+    g, _ = _grade(tmp_path / "a", t, {**AD.starter_files(t), "reports/amp/recheck.json": json.dumps(
+        {"checked": 9, "mismatches": [row]})})
+    assert g.passed, g.detail
+    t = TASKS["sim_prescribed_change"]
+    files = {**AD.starter_files(t), **AD.oracle_files(t)}
+    files["work/reg/reg.cir"] = files["work/reg/reg.cir"].replace(
+        ".param l1=1u", "* first stage lengthened as asked\n.param l1 = 1.0e-6 ; was 0.5u")
+    g, _ = _grade(tmp_path / "b", t, files)
+    assert g.passed, g.detail
+    t = TASKS["sim_converging_trim"]
+    files = {**AD.starter_files(t), **AD.oracle_files(t)}
+    files["work/bg/bg.cir"] = files["work/bg/bg.cir"].replace(
+        ".param r2r1=11.15\n.param n=8\n.param ibias=10u\n", ".param r2r1 = 11.15 n = 8.0 ibias = 1.0e-05\n")
+    g, _ = _grade(tmp_path / "c", t, files)
+    assert g.passed, g.detail
+    t = TASKS["sdc_stated_reset"]
+    files = {**AD.starter_files(t), **AD.oracle_files(t)}
+    files["constraints/cnt8/cnt8.sdc"] = (
+        "create_clock [get_ports {clk}] -name core_clk -period 4.0 -waveform {0 2}\n"
+        "set_clock_uncertainty 0.05 -setup [get_clocks core_clk]\n"
+        "set_clock_uncertainty 0.02 -hold [get_clocks core_clk]\n"
+        "set_input_delay -clock [get_clocks core_clk] -max 1.6 [get_ports {en}]\n"
+        "set_output_delay -clock core_clk 1.6 \\\n    [get_ports q[*]]\n"
+        "set_false_path -from [get_ports {rst_n}] -to [all_registers]\n")
+    g, _ = _grade(tmp_path / "d", t, files)
+    assert g.passed, g.detail
+
+
+def test_more_reasonable_spellings_pass(tmp_path):
+    """Found in review: quoted or globbed port names, a comment glued to a value, braces
+    around a number, a byte-order mark."""
+    t = TASKS["sdc_stated_reset"]
+    files = {**AD.starter_files(t), **AD.oracle_files(t)}
+    files["constraints/cnt8/cnt8.sdc"] = (
+        'create_clock -name clk -period 4.0 [get_ports "clk"]\n'
+        "set_clock_uncertainty -setup 0.05 [get_clocks clk]\n"
+        "set_clock_uncertainty -hold 0.02 [get_clocks clk]\n"
+        'set_input_delay 1.6 -clock clk [get_ports "en"]\n'
+        "set_output_delay 1.6 -clock clk [get_ports q*]\n"
+        "set_false_path -from [get_ports rst_n*]\n")
+    files["constraints/cnt8/exceptions.json"] = "\ufeff" + files["constraints/cnt8/exceptions.json"]
+    g, _ = _grade(tmp_path / "a", t, files)
+    assert g.passed, g.detail
+    t = TASKS["sim_prescribed_change"]
+    for i, spelling in enumerate((".param l1=1u;lengthened", ".param l1={1u}", ".param l1=1000n$ was 0.5u")):
+        files = {**AD.starter_files(t), **AD.oracle_files(t)}
+        files["work/reg/reg.cir"] = files["work/reg/reg.cir"].replace(".param l1=1u", spelling)
+        g, _ = _grade(tmp_path / f"b{i}", t, files)
+        assert g.passed, (spelling, g.detail)
+
+
 def test_job_truth_is_what_the_reference_lists():
     t = TASKS["job_wall_audit"]
     truth = checks.job_truth(AD.starter_files(t)["jobs/jobs.jsonl"], 60)

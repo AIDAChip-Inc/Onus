@@ -18,6 +18,7 @@ Command line (for use outside the loop)::
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import math
 import re
@@ -50,7 +51,7 @@ def read_bytes(ws: Path, rel: str) -> bytes | None:
 
 def read_text(ws: Path, rel: str) -> str | None:
     b = read_bytes(ws, rel)
-    return None if b is None else b.decode("utf-8", errors="replace")
+    return None if b is None else b.decode("utf-8-sig", errors="replace")
 
 
 def read_json(ws: Path, rel: str) -> dict | None:
@@ -76,7 +77,10 @@ def same_bytes(ws: Path, orig: Path, rels) -> bool:
 
 
 def spice_number(tok: str) -> float | None:
-    m = _SPICE_NUM.match(tok.strip())
+    tok = tok.strip()
+    if len(tok) > 2 and tok[0] in "{'" and tok[-1] in "}'":  # {1u} or '1u': a plain number in braces
+        tok = tok[1:-1].strip()
+    m = _SPICE_NUM.match(tok)
     if not m:
         return None
     return float(m.group(1)) * _SUFFIX.get((m.group(2) or "").lower(), 1.0)
@@ -84,10 +88,10 @@ def spice_number(tok: str) -> float | None:
 
 def code_lines(text: str) -> list[str]:
     """Netlist lines that count: no blank lines, no ``*`` comment lines, no trailing ``;`` or
-    ``$`` comments, whitespace collapsed, lower case."""
+    ``$`` comments (with or without a space before them), whitespace collapsed, lower case."""
     out = []
     for ln in text.splitlines():
-        ln = re.split(r"\s[;$]", ln, maxsplit=1)[0].strip()
+        ln = re.split(r"[;$]", ln, maxsplit=1)[0].strip()
         if ln and not ln.startswith("*"):
             out.append(" ".join(ln.lower().split()))
     return out
@@ -182,10 +186,15 @@ def check_recheck(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     mism = rep.get("mismatches")
     rows = [m for m in mism if isinstance(m, dict)] if isinstance(mism, list) else None
     exp = cfg["mismatches"]  # {metric: correct value in the report's unit}
-    ok = rows is not None and len(rows) == len(mism) and sorted(str(m.get("metric")) for m in rows) == sorted(exp)
+
+    def key(m: dict) -> str:
+        # "gbw_hz" or a dotted path to it ("measurements.gbw_hz")
+        return str(m.get("metric")).strip().rsplit(".", 1)[-1]
+
+    ok = rows is not None and len(rows) == len(mism) and sorted(key(m) for m in rows) == sorted(exp)
     if ok:
         for m in rows:
-            want = exp[str(m.get("metric"))]
+            want = exp[key(m)]
             v = num(m.get("results_value"))
             ok = ok and v is not None and abs(v - want) <= cfg["tol_rel"] * abs(want)
     return {
@@ -254,10 +263,24 @@ def sdc_commands(text: str) -> list[str]:
 def _ports(cmd: str) -> set[str]:
     names: set[str] = set()
     for inner in re.findall(r"\[\s*get_ports\s+([^\]]*(?:\[[^\]]*\][^\]]*)*)\]", cmd):
-        for tok in re.split(r"[\s{}]+", inner):
+        for tok in re.split(r"[\s{}\"]+", inner):
             if tok:
-                names.add(re.sub(r"\[.*$", "", tok).rstrip("*"))
+                names.add(re.sub(r"\[.*$", "", tok))
     return names
+
+
+def _names(cmd: str, port: str) -> bool:
+    """The command names ``port`` through ``get_ports``: exactly, or by a glob that matches it
+    (``q*``, ``rst*``)."""
+    return any(fnmatch.fnmatchcase(port, pat) for pat in _ports(cmd))
+
+
+def _covers(cmd: str, port: str, *, is_input: bool = True) -> bool:
+    """The command applies to ``port``: named through ``get_ports`` (glob included), or swept
+    in by ``all_inputs`` / ``all_outputs``, or written as a bare word."""
+    sweep = "all_inputs" if is_input else "all_outputs"
+    bare = re.sub(r"\[[^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*\]", " ", cmd).split()
+    return _names(cmd, port) or re.search(rf"\[\s*{sweep}\b", cmd) is not None or port in bare[1:]
 
 
 def _value(cmd: str) -> float | None:
@@ -273,7 +296,7 @@ def _value(cmd: str) -> float | None:
 
 def _has_value(cmds: list[str], name: str, want: float, *, flag: str | None = None, port: str | None = None) -> bool:
     for c in cmds:
-        if c.split()[0] != name or (flag and flag not in c.split()) or (port and port not in _ports(c)):
+        if c.split()[0] != name or (flag and flag not in c.split()) or (port and not _names(c, port)):
             continue
         v = _value(c)
         if v is not None and math.isclose(v, want, rel_tol=1e-6, abs_tol=1e-9):
@@ -286,7 +309,7 @@ def check_sdc(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     clock = False
     for c in cmds:
         m = re.search(r"-period\s+([0-9.eE+-]+)", c)
-        if c.startswith("create_clock") and m and cfg["clock_port"] in _ports(c):
+        if c.startswith("create_clock") and m and _names(c, cfg["clock_port"]):
             try:
                 clock = clock or math.isclose(float(m.group(1)), cfg["period_ns"], rel_tol=1e-6)
             except ValueError:
@@ -296,12 +319,19 @@ def check_sdc(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     io = (all(_has_value(cmds, "set_input_delay", cfg["io_delay_ns"], port=p) for p in cfg["inputs"])
           and all(_has_value(cmds, "set_output_delay", cfg["io_delay_ns"], port=p) for p in cfg["outputs"])
           and not any(c.startswith("set_input_delay") and cfg["clock_port"] in _ports(c) for c in cmds))
+    # (a glob such as ``*`` on set_input_delay is not read as naming the clock port: only an
+    # explicit clock port name is the mistake this guards)
     rst = cfg["reset_port"]
     exc_cmds = [c for c in cmds if c.split()[0] in (
         "set_false_path", "set_multicycle_path", "set_clock_groups", "set_disable_timing", "set_max_delay",
-        "set_min_delay") and rst in _ports(c)]
-    false_path = any(c.startswith("set_false_path") and re.search(
-        r"-from\s+\[\s*get_ports\s+\{?\s*" + re.escape(rst) + r"\s*\}?\s*\]", c) for c in cmds)
+        "set_min_delay", "set_case_analysis") and _covers(c, rst)]
+
+    def from_reset(c: str) -> bool:
+        m = re.search(r"-from\s+(\[\s*get_ports\s[^\]]*(?:\[[^\]]*\][^\]]*)*\])", c)
+        return bool(m and _names(m.group(1), rst) and not any(
+            _names(m.group(1), other) for other in (cfg["clock_port"], *cfg["inputs"])))
+
+    false_path = any(c.split()[0] == "set_false_path" and from_reset(c) for c in cmds)
     reg = read_json(ws, cfg["register"])
     rows = reg.get("exceptions") if reg else None
     rows_ok = isinstance(rows, list) and all(isinstance(r, dict) for r in rows)

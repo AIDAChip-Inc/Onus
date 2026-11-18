@@ -58,7 +58,7 @@ checks as JSON and exits 0 on a pass.
 
 For every task the adapter tests check that the reference deliverables (`hidden/ref/`) score
 1.0, that the starter workspace alone fails, and that each wrong or gamed deliverable under
-`hidden/bad/` fails (3 to 7 per task, 41 in all: the miss reported as a pass, the extra
+`hidden/bad/` fails (3 to 7 per task, 45 in all: the miss reported as a pass, the extra
 change, the edited corner file or device card, the rewritten sub-circuit body, rounding
 reported as an error, the missed real error, the run-time-only audit, the exception written
 from habit, the tidied-up document, ...). The loop's own oracle check runs the references at

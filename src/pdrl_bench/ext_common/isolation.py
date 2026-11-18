@@ -167,7 +167,7 @@ def default_home_denies() -> list[str]:
     """Session transcripts of other agents, HF caches and credential files (existing only)."""
     h = _home()
     cands = [
-        h / ".claude", h / ".codex", h / ".kimi", h / ".cache" / "huggingface",
+        h / ".claude", h / ".claude.json", h / ".codex", h / ".kimi", h / ".cache" / "huggingface",
         h / ".ssh", h / ".aws", h / ".netrc", h / ".git-credentials", h / ".config" / "gh",
         h / ".config" / "gcloud", h / ".docker" / "config.json",
     ]
@@ -222,11 +222,45 @@ def default_home_allows(real_cli: str | None = None) -> list[str]:
     except Exception:  # noqa: BLE001 - no CLI on this host: nothing to open for it
         cli = None
     if cli:
-        cands.append(Path(real(cli)).parent)
+        # the CLI's own install dir; a shared bin dir (~/bin, an npm prefix's bin) holds other
+        # tools and wrapper scripts, so then the binary alone
+        cli_dir = Path(real(cli)).parent
+        cands.append(Path(real(cli)) if cli_dir.name in ("bin", "sbin") else cli_dir)
     extra = os.environ.get(HOME_ALLOW_ENV) or ""
     cands += [Path(os.path.expanduser(x)) for x in extra.split(os.pathsep) if x.strip()]
     out = {real(p) for p in cands if p.exists()}
     return sorted(p for p in out if p != h and p.startswith(h.rstrip("/") + "/"))
+
+
+#: A top-level symlink of the home dir that resolves under one of these is a system location
+#: (a toolchain, an application), not user data: its target is left alone.
+_SYSTEM_PREFIXES = ("/opt", "/usr", "/bin", "/sbin", "/System", "/Library", "/Applications", "/nix",
+                    "/private/etc", "/private/var/db", "/dev")
+
+
+def home_link_targets(home: str | None = None) -> list[str]:
+    """Where the top-level symlinks of the home dir lead when that is OUTSIDE the home dir
+    (``~/work -> /Volumes/data``). The cage matches resolved paths, so the home deny does
+    not cover such a target although the agent reaches it through a home path: each target is
+    denied as well (first block only, like the home dir, so an allowed root under it stays
+    usable). System locations and the filesystem root are left alone. Resolved, existing."""
+    h = real(home or _home())
+    out: set[str] = set()
+    try:
+        names = os.listdir(h)
+    except OSError:
+        return []
+    for name in names:
+        p = os.path.join(h, name)
+        if not os.path.islink(p):
+            continue
+        t = real(p)
+        if t in ("/", h) or _under_root(t, h) or not os.path.exists(t):
+            continue
+        if any(_under_root(t, sp) for sp in _SYSTEM_PREFIXES):
+            continue
+        out.add(t)
+    return sorted(out)
 
 
 def default_deny_regexes() -> list[str]:
@@ -289,6 +323,9 @@ class IsolationSpec:
     home_deny: str | None = None
     #: Read-only paths under the home dir re-opened after the home deny (toolchains).
     home_allow: list[str] = field(default_factory=list)
+    #: Targets outside the home dir of its top-level symlinks (:func:`home_link_targets`),
+    #: denied with the home dir.
+    home_links: list[str] = field(default_factory=list)
 
     def resolved(self) -> IsolationSpec:
         out = IsolationSpec(**asdict(self))
@@ -303,6 +340,7 @@ class IsolationSpec:
         out.shared_tmp = sorted({real(p) for p in self.shared_tmp})
         out.home_deny = real(self.home_deny) if self.home_deny else None
         out.home_allow = sorted({real(p) for p in self.home_allow})
+        out.home_links = sorted({real(p) for p in self.home_links})
         return out
 
     def rw_roots(self) -> list[str]:
@@ -344,6 +382,7 @@ def build_spec(*, task_dir: Path, protected: list[str | os.PathLike] = (),
         tag=tag or f"xb-{uuid.uuid4().hex[:12]}", cli_dir=str(cli_dir), read_only=ro,
         protected=prot, deny_regexes=regexes,
         shared_tmp=shared_system_tmp_roots(), home_deny=home, home_allow=allow,
+        home_links=home_link_targets(home) if home else [],
     )
 
 
@@ -428,6 +467,7 @@ def render_profile(spec: IsolationSpec) -> str:
     if s.home_deny and s.home_deny not in deny_sub and s.home_deny != "/":
         # deny by default for the home dir: whatever a turn needs under it is allowed below
         deny_sub.append(s.home_deny)
+        deny_sub += [p for p in s.home_links if p not in deny_sub and p != "/"]
     ro_allow = s.read_only + [p for p in s.home_allow if p not in s.read_only]
     lines = [
         "(version 1)",
@@ -523,6 +563,7 @@ class AppliedIsolation:
             "workspace": self.spec.workspace, "read_only": self.spec.read_only,
             "protected": self.spec.protected, "deny_regexes": self.spec.deny_regexes,
             "home_deny": self.spec.home_deny, "home_allow": self.spec.home_allow,
+            "home_links": self.spec.home_links,
             "env_scrubbed": self.env_scrubbed, "network_mode": self.network_mode,
             "probe": self.probe, "transcript_baseline": dict(self.transcript_baseline),
         }
@@ -625,6 +666,10 @@ def prepare(spec: IsolationSpec, *, real_cli: str | None = None,
     if s.home_deny:
         # git stops on a global config it may not read (~/.gitconfig is under the denied home)
         env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        # package managers keep their caches under the home dir: give each a private one
+        for var, sub in (("PIP_CACHE_DIR", "pip-cache"), ("UV_CACHE_DIR", "uv-cache"),
+                         ("NPM_CONFIG_CACHE", "npm-cache"), ("XDG_CACHE_HOME", "xdg-cache")):
+            env[var] = str(tmp_dir / sub)
     return AppliedIsolation(spec=s, profile_path=str(profile), profile_sha256=profile_hash(text),
                             shim_path=str(shim), pid_file=str(pid_file), real_cli=cli,
                             config_dir=str(config_dir), tmp_dir=str(tmp_dir), env=env,
@@ -762,6 +807,10 @@ def probe(applied: AppliedIsolation, *, measure_network: bool = True) -> dict:
             n += 1
             if n >= HOME_PROBE_MAX:
                 break
+        for t in s.home_links:
+            if any(_under_root(o, t) or _under_root(t, o) for o in opened + [s.ext_root]):
+                continue
+            attempts[f"home_link:{t}"] = ["/bin/ls", t] if os.path.isdir(t) else ["/bin/cat", t]
     for p in s.shared_tmp:
         # The shared system temp dir: no listing (another task's scratch) and no new dir
         # in it (the default ``mktemp`` target on macOS, whatever $TMPDIR says).

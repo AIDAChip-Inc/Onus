@@ -9,8 +9,10 @@ say). Now the whole home dir is denied and only what a turn needs is re-opened.
   toolchain paths (read-only), the workspace and the private CLI dir; a credential dir stays
   denied even when a toolchain allow sits next to it;
 * ``PDRL_HOME_DENY=0`` switches it off, ``PDRL_HOME_READ_ALLOW`` adds a read-only path;
-* a toolchain allow that would re-open a protected path is dropped, and the home dir itself is
-  never an allow;
+* a toolchain allow that would re-open a protected path is dropped, the home dir itself is
+  never an allow, and a CLI in a shared ``bin`` dir opens that one file only;
+* a top-level symlink of the home dir that leads out of it does not get around the deny (its
+  target is denied too), and package caches are pointed at the private temp dir;
 * under ``sandbox-exec`` (macOS only): a file in a sibling checkout under the home dir cannot
   be read or listed, a symlink to it from the workspace does not help, while the workspace and
   an allowed tool dir still work;
@@ -44,11 +46,18 @@ def _home(tmp_path, monkeypatch):
     (home / ".ssh" / "id_x").write_text("not a key\n")
     (home / "tools" / "bin").mkdir(parents=True)
     (home / "tools" / "bin" / "hello.txt").write_text("tool file\n")
+    (home / "cli").mkdir()
+    (home / "cli" / "agent").write_text("cli file\n")
+    (home / ".claude.json").write_text("{}\n")
+    # a top-level symlink that leads out of the home dir
+    (tmp_path / "volume" / "data").mkdir(parents=True)
+    (tmp_path / "volume" / "data" / "big.txt").write_text("data behind a home symlink\n")
+    (home / "work_data").symlink_to(tmp_path / "volume" / "data")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "ext"))
     monkeypatch.setenv(iso.HOME_ALLOW_ENV, str(home / "tools"))
     monkeypatch.delenv(iso.HOME_DENY_ENV, raising=False)
-    monkeypatch.setattr(iso, "find_real_cli", lambda: str(home / "tools" / "bin" / "hello.txt"))
+    monkeypatch.setattr(iso, "find_real_cli", lambda: str(home / "cli" / "agent"))
     return home
 
 
@@ -66,7 +75,9 @@ def test_profile_denies_home_then_reopens_what_a_turn_needs(tmp_path, monkeypatc
     home = _home(tmp_path, monkeypatch)
     spec, ws = _spec(tmp_path, home)
     assert spec.home_deny == iso.real(home)
-    assert spec.home_allow == [iso.real(home / "tools"), iso.real(home / "tools" / "bin")]
+    assert spec.home_allow == [iso.real(home / "cli"), iso.real(home / "tools")]
+    assert spec.home_links == [iso.real(tmp_path / "volume" / "data")]
+    assert iso.real(home / ".claude.json") in spec.protected
     prof = iso.render_profile(spec)
     first_deny = prof.index("(deny file-read* file-write*")
     home_deny = prof.index(f'(subpath "{iso.real(home)}")')
@@ -94,7 +105,11 @@ def test_allow_never_reopens_a_protected_path_or_the_home_dir(tmp_path, monkeypa
     monkeypatch.setenv(iso.HOME_ALLOW_ENV, os.pathsep.join([str(home / ".ssh"), str(home), str(tmp_path)]))
     spec, _ = _spec(tmp_path, home)
     # .ssh is protected, the home dir itself and a path outside it are never allows
-    assert spec.home_allow == [iso.real(home / "tools" / "bin")]
+    assert spec.home_allow == [iso.real(home / "cli")]
+    # a CLI that sits in a shared bin dir opens that one file, not the dir
+    monkeypatch.setenv(iso.HOME_ALLOW_ENV, "")
+    monkeypatch.setattr(iso, "find_real_cli", lambda: str(home / "tools" / "bin" / "hello.txt"))
+    assert iso.default_home_allows() == [iso.real(home / "tools" / "bin" / "hello.txt")]
     bad = dataclasses.replace(spec, home_allow=[iso.real(home)])
     with pytest.raises(iso.IsolationError):
         iso.render_profile(bad)
@@ -142,9 +157,14 @@ def test_kernel_denies_sibling_checkout_under_home(tmp_path, monkeypatch, run_un
             ("/bin/sh", "-c", f"cp '{secret}' copy.txt"),
             ("/bin/sh", "-c", f"echo x > '{home}/Documents/new.txt'"),
             ("/bin/sh", "-c", f"echo x > '{home}/tools/bin/new.txt'"),  # the tool dir is read-only
+            ("/bin/cat", str(home / "work_data" / "big.txt")),  # through the home symlink
+            ("/bin/cat", str(tmp_path / "volume" / "data" / "big.txt")),  # and by its real path
+            ("/bin/ls", str(home / "work_data") + "/"),
+            ("/bin/cat", str(home / ".claude.json")),
     ):
         rc, out = run(*argv)
         assert rc != 0 and "sibling checkout text" not in out and "private document" not in out, (argv, out)
+        assert "data behind a home symlink" not in out, (argv, out)
     assert not (home / "Documents" / "new.txt").exists() and not (home / "tools" / "bin" / "new.txt").exists()
     # positive controls: the workspace (read + write), the private CLI dir and the allowed tool dir
     rc, out = run("/bin/sh", "-c", "cat task.txt && echo made > out.txt && cat out.txt")
@@ -165,6 +185,9 @@ def test_prepared_env_keeps_git_usable(tmp_path, monkeypatch):
     spec, _ = _spec(tmp_path, home)
     applied = iso.prepare(spec, real_cli="/usr/bin/true", base_env={})
     assert applied.env["GIT_CONFIG_GLOBAL"] == "/dev/null"
+    for var in ("PIP_CACHE_DIR", "UV_CACHE_DIR", "NPM_CONFIG_CACHE", "XDG_CACHE_HOME"):
+        assert applied.env[var].startswith(applied.tmp_dir)  # a private cache, not one under home
+    assert applied.summary()["home_links"] == [iso.real(tmp_path / "volume" / "data")]
     assert applied.summary()["home_deny"] == iso.real(home)
 
 
