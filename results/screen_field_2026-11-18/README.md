@@ -1,5 +1,9 @@
 # FIELD H0 screen, plain Claude (2026-11-18)
 
+> Superseded. These nine tasks spelled each trap out and graded a different behaviour than the
+> source cases; six were redone or removed. See the adapter README ("Fidelity rules") and the
+> [screen after the faithful conversion](../screen_field_faithful_2026-11-18/README.md).
+
 Plain Claude (bare `claude -p`, start harness H0), `claude-opus-5-5`, effort high, run ceiling
 $0.75, 1800 s and 60 turns per try, each of the 9 `ext:field` tasks tried 5 times
 (`--config screen_claude --screen-k 5 --parallel 6`). No jury, fix, A/B or final.

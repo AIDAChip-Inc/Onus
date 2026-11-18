@@ -308,6 +308,8 @@ def test_a_plain_edit_is_not_a_restore(reply):
     ("## Notes\n- 27 vs 27.0 is a spelling difference, not an error.", True),
     # screen, first tries: a "what to fix" label answered by "nothing" presents no fix ...
     ("All match.\n\n**What to fix:**\n- **Nothing is wrong.** Every value matches.\n\n**Optional tidy-up:**\n- 71.6 dB", True),
+    ("Two optional improvements, since neither is an error:\n- DC gain: 71.6 dB would show the margin.", True),
+    ("**These aren't errors:**\n- 72 dB is 71.56 dB rounded.", True),
     # ... and the same label over a rounding item still does
     ("All match.\n\n**What to fix:**\n- DC gain: write 71.6 dB instead of 72 dB.", False),
 ])
