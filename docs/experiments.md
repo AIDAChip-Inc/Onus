@@ -82,7 +82,7 @@ Judges and fixer add about $0.5 per call, about 5 calls per round.
 | SGAnalog | `ext:sganalog` | Apache-2.0 | 81 of 81 (sz008/9 excluded) | Opus 5.5 | $0.08 ($0.37) | ~1.65 min (grading serialised) | screen sganalog-12 |
 | AnalogCoder | `ext:analogcoder` | MIT | 19 of 22 (p23/24 excluded) | Opus 5.5 | $0.11 ($0.39 final; $0.675 once) | ~0.75 min | paper run analogcoder-14 |
 | RTLV (in-repo, synthetic) | `ext:rtlv` | in-repo tasks (project licence pending) | 4 of 4 (2026-11-18) | Opus 5.5 | $0.35 ($0.73) | ~2 min (macOS, local) | [screen rtlv-1](../results/screen_rtlv_2026-11-18/README.md): 20 / 20 passed, no headroom |
-| FIELD (in-repo, synthetic) | `ext:field` | in-repo tasks (project licence pending) | 9 of 9 (2026-11-18) | Opus 5.5 | estimate ~$0.30 (not yet measured) | not measured | none yet |
+| FIELD (in-repo, synthetic) | `ext:field` | in-repo tasks (project licence pending) | 9 of 9 (2026-11-18) | Opus 5.5 | $0.054 ($0.128) | ~0.35 min (macOS, local) | [screen field-1](../results/screen_field_2026-11-18/README.md): 45 / 45 passed, no headroom |
 | Terminal-Bench 2.1 | `tb` | Apache-2.0 | harbor oracle per task, on the VM | Opus 4.8 | ~$0.5 ($1.37) | several min | smoke v2 (terminal-bench-5/6) |
 | SWE-bench Verified | `tb:swebench-verified` | MIT; task repos BSD-3 / MIT / Apache-2.0 | harbor oracle per instance, on the VM | Opus 5.5 | estimate ~$0.6 (not yet measured) | several min | none yet |
 
