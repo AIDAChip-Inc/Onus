@@ -101,10 +101,12 @@ the VM first).
 Supported: grader evidence (check names per failed run), statement-rewrite variants for the
 fail-first screen (`materialize_variant`: same workspace, same checker, every path and
 deliverable of the original kept), and matched controls by task kind (each finding kind that
-has a control: analog-sim, report-check, constraints). A full (paper) profile needs at least
-10 test tasks; the set now has 22, but no full-profile run has been planned or tried on it.
-Screens: see `results/` (the first nine tasks and the thirteen added later were screened
-separately).
+has a control: analog-sim, report-check, constraints, doc-check, doc-read). A full (paper)
+profile needs at least 10 test tasks; the set now has 22, but no full-profile run has been
+planned or tried on it. The first screen (2026-11-18, plain Claude, Opus 5.5, k = 5) passed 45
+of 45 tries on the first nine tasks at a mean $0.054 a try (max $0.128), so those nine give no
+failure to search from ([record](../../../results/screen_field_2026-11-18/README.md)); the
+`ext:field` values in `screen_claude.json` are still the earlier estimates.
 
 ## Provenance
 
