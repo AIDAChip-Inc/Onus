@@ -256,6 +256,7 @@ python -m pdrl_loop prior-h0 --runs "$PDRL_STORE" --adapter ext:<ds> --csv fail
 |---------|---------|-----------------|-------|
 | `ext:verilogeval` | MIT | none | iverilog 12 |
 | `ext:rtllm` | MIT | none | |
+| `ext:rtlv` | in-repo synthetic tasks (project licence pending) | none | 4 tasks (2 RTL design, 2 testbench with seeded-defect variants), committed under `src/pdrl_bench/rtlv/tasks/`; iverilog only ([adapter README](src/pdrl_bench/rtlv/README.md)) |
 | `ext:cvdp` | harness Apache-2.0; dataset Apache-2.0 + CC-BY-4.0 | known upstream defect `sync_serial_communication_0001` | proxy-oracle slice, `adapters/cvdp_proxy_oracle.json` |
 | `ext:sganalog` | Apache-2.0 | sz008, sz009 (not scorable on ngspice-46) | sky130A; grading serialised per host |
 | `ext:analogcoder` | MIT | p23, p24 (upstream gold fails, `adapters/exclusions.json`) | p18-p20 fail the oracle; grading serialised |

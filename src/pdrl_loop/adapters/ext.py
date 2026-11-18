@@ -935,7 +935,7 @@ class BareExtRunner:
         try:
             spec = iso.build_spec(
                 task_dir=d / "task",
-                protected=[str(p) for p in self.ds.ad.protected_paths()],
+                protected=self._protected(),
             )
             drv = self._cls(
                 model_id=self.cfg["model"],
@@ -961,6 +961,20 @@ class BareExtRunner:
             )
             err.pdrl_no_model_call = True  # type: ignore[attr-defined]
             raise err
+
+    def _protected(self) -> list[str]:
+        """Paths every caged turn of this run is denied: the adapter's own, plus (macOS) the run
+        dir and the work root. The Seatbelt cage allows by default and denies EXT_BENCH_ROOT,
+        but a run dir normally lives outside that root, next to the agent's workspace
+        (``<run>/work/workspaces/..``): without this the agent could read ``<run>/oracle/``
+        (the reference solutions the $0 oracle check seeded) and the other tries' workspaces
+        and graded copies (found on the first local ext:rtlv screen, 2026-11-17). The task's
+        own workspace and CLI dir are re-allowed after the deny (``render_profile``). The
+        Linux cage binds only what it allows, so it needs no such entry."""
+        prot = [str(p) for p in self.ds.ad.protected_paths()]
+        if not sys.platform.startswith("linux"):
+            prot += [str(self.out), str(self.cfg["work_root"])]
+        return prot
 
     def call_reserve_usd(self) -> float:
         """One call's worst case each run reserves on top of its ceiling (loop pre-check)."""
@@ -1034,7 +1048,7 @@ class BareExtRunner:
             task_dir.mkdir(parents=True, exist_ok=True)
             spec = iso.build_spec(
                 task_dir=task_dir,
-                protected=[str(p) for p in self.ds.ad.protected_paths()],
+                protected=self._protected(),
             )
             egress_log = task_dir / "egress" / "egress.jsonl"
             egress_off = egress_log.stat().st_size if egress_log.is_file() else 0

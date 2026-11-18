@@ -17,9 +17,14 @@ Not carried: the ext-bench gate and runner (`gate.py`, `runner.py`, `audit.py`, 
 describe how the monorepo ran these adapters for its product agents (named there); in this
 repository the adapters are graded through `pdrl_loop.adapters.ext` only.
 
+`rtlv/` is not vendored: it was written here. Its four synthetic tasks (task text, RTL,
+testbenches, seeded-defect variants) are committed under `rtlv/tasks/`; they are a clean-room
+conversion of synthetic cases from an internal evaluation pack, with no third-party source
+([adapter README](rtlv/README.md)).
+
 ## Upstream benchmarks and licences
 
-No benchmark data is committed. Each adapter clones its upstream repository at the pinned commit
+No upstream benchmark data is committed (`rtlv` has no upstream). Each other adapter clones its upstream repository at the pinned commit
 into `$EXT_BENCH_ROOT/src/<name>` (or downloads the pinned dataset revision) and re-checks the
 licence at preflight (`ExtBenchmarkAdapter.preflight`); only commercially usable licences pass.
 Where this code reproduces upstream code or text, the upstream notice below applies to that part.

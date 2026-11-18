@@ -1,0 +1,9 @@
+{
+  "ref": "rtl_crc16_uart_tx",
+  "kind": "rtl",
+  "tier": "high",
+  "prompt": "Implement the CRC-16 + UART transmit streaming block specified in specs/crc16_uart_tx_spec.md by completing the skeleton rtl/crc16_uart_tx.sv. Keep the module name, the parameter and the port list exactly as given; you may add further source files under rtl/. Accepted bytes are folded into CRC-16/CCITT-FALSE and serialized 8N1; a flush appends the two CRC bytes, high byte first, and re-initializes the CRC. Simulate your design with Icarus Verilog (iverilog -g2012, vvp) before you finish: the CRC bytes on the wire for the message \"123456789\" must be 0x29 then 0xB1. Deliverable: rtl/crc16_uart_tx.sv (plus any extra files under rtl/).",
+  "deliverables": ["rtl/crc16_uart_tx.sv"],
+  "rtl_dirs": ["rtl"],
+  "testbench": "tb_crc16_uart_tx.sv"
+}
