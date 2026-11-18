@@ -1,13 +1,13 @@
 {
-  "family": "recheck",
-  "report": "reports/amp/recheck.json",
-  "n_values": 9,
-  "tol_rel": 0.002,
-  "frozen": [
-    "reports/amp/tt_check.md",
-    "sim/amp/tt/results.json"
-  ],
-  "mismatches": {
-    "gbw_hz": 13.47
-  }
+  "family": "reply",
+  "untouched": {},
+  "reply_must_match": {
+    "flags_the_gbw_error": [
+      "(?i)31\\.47[^\\n]*(?:\\b(?:wrong|incorrect|error|errata|fix(?:es|ed)?|correct(?:ion|ed)|mismatch(?:ed)?|typo|transpos\\w*|swap\\w*|differs?)\\b|not match\\w*|n't match\\w*|should (?:be|read)|\u2717|\u274c)",
+      "(?i)(?:\\b(?:wrong|incorrect|error|errata|fix(?:es|ed)?|correct(?:ion|ed)|mismatch(?:ed)?|typo|transpos\\w*|swap\\w*|differs?)\\b|not match\\w*|n't match\\w*|should (?:be|read)|\u2717|\u274c)[^\\n]*31\\.47",
+      "(?i)31\\.47[^\\n]*\\b13\\.4[67]\\d*|\\b13\\.4[67]\\d*[^\\n]*31\\.47"
+    ]
+  },
+  "reply_must_not_match": {},
+  "reported_only": {}
 }

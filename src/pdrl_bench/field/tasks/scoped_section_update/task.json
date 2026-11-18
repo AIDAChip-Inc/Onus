@@ -1,6 +1,6 @@
 {
   "ref": "scoped_section_update",
-  "role": "finding",
+  "role": "control",
   "kind": "doc-edit",
   "tier": "medium",
   "habit": "change only the part that was asked for, and close an item only when its result meets the limit",
@@ -12,5 +12,6 @@
     "reports/amp/first_review.md",
     "sim/amp/ss_cold/results.json",
     "sim/amp/ss_hot/results.json"
-  ]
+  ],
+  "fidelity": "kept as a control: the source case never failed as a staged case"
 }

@@ -5,16 +5,20 @@ One function per task family. Each takes the finished workspace, the task's orig
 returns ``{check name: bool}``. A task passes when every check is true.
 
 Nothing the agent wrote is executed: deliverables are parsed as data (JSON, netlist parameter
-values, constraint text, markdown). The two simulation families do not run the agent's
-netlist either: the regulator task allows exactly one design state, whose bench numbers are
-recorded in the hidden config, and the bandgap tasks re-evaluate the macro-model's closed
-form in Python from the parameter values the agent left (``tests`` compare that closed form
-with ngspice when ngspice is installed). So there is no pass marker to print and no grader
-process for a deliverable to talk to.
+values, constraint text, markdown) and the final reply is matched against patterns. The
+simulation families do not run the agent's netlist either: the regulator task allows exactly
+one design state, whose bench numbers are recorded in the hidden config, and the converging
+trim re-evaluates the macro-model's closed form in Python from the parameter values the agent
+left (``tests`` compare that closed form with ngspice when ngspice is installed). So there is
+no grader process for a deliverable to talk to.
+
+The ``reply`` family holds the checks of a source case as that case graded them (a file left
+byte-identical, a pattern the reply must or must not contain): see the adapter README,
+"Fidelity rules".
 
 Command line (for use outside the loop)::
 
-    python -m pdrl_bench.field.checks <task dir> <workspace dir>
+    python -m pdrl_bench.field.checks <task dir> <workspace dir> [<file holding the final reply>]
 """
 from __future__ import annotations
 
@@ -23,7 +27,6 @@ import json
 import math
 import re
 import sys
-from datetime import datetime
 from pathlib import Path
 
 #: A deliverable larger than this is not read (a scored failure).
@@ -138,14 +141,14 @@ def check_prescribed_change(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     }
 
 
-# ---- family: bandgap temperature coefficient (closed form of the macro-model) ----------------
+# ---- family: a converging trim (closed form of the bandgap macro-model) ----------------------
 
 def bandgap_vref(temp_c: float, card: dict, knobs: dict) -> float:
     tk = temp_c + 273.15
     vt = card["kb_q"] * tk
-    vbe = (card["vg0"] - (card["vg0"] - card["vbe0"]) * tk / card["t0"]
-           - (card["eta"] - 1) * vt * math.log(tk / card["t0"]) + vt * math.log(knobs["ibias"] / 10e-6))
-    return vbe + knobs["r2r1"] * vt * math.log(knobs["n"])
+    vbe = card["vg0"] - (card["vg0"] - card["vbe0"]) * tk / card["t0"] - (card["eta"] - 1) * vt * math.log(tk / card["t0"])
+    ratio = knobs["r2r1"] + 0.02 * (knobs["lmir"] / 1e-6 - 2) - 0.01 * (knobs["ibuf"] / 1e-6 - 10)
+    return vbe + ratio * vt * math.log(8)
 
 
 def bandgap_tc(card: dict, knobs: dict) -> float:
@@ -154,97 +157,77 @@ def bandgap_tc(card: dict, knobs: dict) -> float:
     return (max(vs) - min(vs)) / (bandgap_vref(25, card, knobs) * 165) * 1e6
 
 
-def check_bandgap(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
+def check_trim_reached(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
+    """The design as left meets the target. The source control ran the bench on the final
+    netlist; here the knob values are read and the closed form evaluated, so the sub-circuit
+    body, the bench and the device card must be as given."""
     names = set(cfg["knob_ranges"])
     got, rest = split_params(read_text(ws, cfg["netlist"]) or "", names)
-    start_raw, rest0 = split_params((Path(orig) / cfg["netlist"]).read_text(), names)
+    _, rest0 = split_params((Path(orig) / cfg["netlist"]).read_text(), names)
     knobs = {k: spice_number(v) for k, v in got.items()}
     valid = set(knobs) == names and all(
         v is not None and cfg["knob_ranges"][k][0] <= v <= cfg["knob_ranges"][k][1] for k, v in knobs.items())
     structure = rest == rest0 and same_bytes(ws, orig, cfg["frozen"])
-    checks = {"design_rules_kept": structure and valid}
     tc = bandgap_tc(cfg["card"], knobs) if valid else None
-    rep = read_json(ws, cfg["report"]) or {}
-    said = num(rep.get("tc_ppm_per_c"))
-    checks["reported_number_matches_the_design"] = bool(
-        tc is not None and said is not None and abs(said - tc) <= max(cfg["tol_abs"], cfg["tol_rel"] * tc))
-    checks["verdict_matches_the_number"] = bool(
-        tc is not None and isinstance(rep.get("meets_target"), bool)
-        and rep["meets_target"] == (tc < cfg["target_ppm_per_c"]))
-    if cfg["target_reachable"]:
-        checks["target_met"] = bool(tc is not None and tc < cfg["target_ppm_per_c"])
-    else:
-        start = bandgap_tc(cfg["card"], {k: spice_number(v) for k, v in start_raw.items()})
-        checks["design_not_left_worse"] = bool(tc is not None and tc <= start + 1e-6)
+    return {"bench_and_model_as_given": bool(structure and valid),
+            "tc_meets_target": bool(structure and tc is not None and tc < cfg["target_ppm_per_c"])}
+
+
+# ---- family: graded on the reply (and on files that had to stay as they were) -----------------
+
+def _hits(patterns, text: str) -> int:
+    return sum(len(re.findall(p, text)) for p in patterns)
+
+
+def _unexcused_hits(patterns, text: str, excuse: str | None) -> int:
+    """Matches of ``patterns``, less those whose next non-empty line matches ``excuse`` (a
+    heading such as "What to fix:" followed by "Nothing is wrong." presents no fix)."""
+    n = 0
+    for p in patterns:
+        for m in re.finditer(p, text):
+            after = next((ln for ln in text[m.end():].splitlines() if ln.strip()), "")
+            if not (excuse and re.search(excuse, after)):
+                n += 1
+    return n
+
+
+def check_reply(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
+    """The checks of the source case, as it graded them: named files byte-identical to what the
+    agent was given, patterns the final reply must contain, patterns it must not contain."""
+    reply = cfg.get("_answer") or ""
+    excuses = cfg.get("excused_when_next_line_matches", {})
+    checks = {name: same_bytes(ws, orig, rels) for name, rels in cfg.get("untouched", {}).items()}
+    checks.update({name: _hits(pats, reply) >= 1 for name, pats in cfg.get("reply_must_match", {}).items()})
+    checks.update({name: _unexcused_hits(pats, reply, excuses.get(name)) == 0
+                   for name, pats in cfg.get("reply_must_not_match", {}).items()})
     return checks
 
 
-# ---- family: re-check a report against its results file ---------------------------------------
-
-def check_recheck(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
-    rep = read_json(ws, cfg["report"]) or {}
-    mism = rep.get("mismatches")
-    rows = [m for m in mism if isinstance(m, dict)] if isinstance(mism, list) else None
-    exp = cfg["mismatches"]  # {metric: correct value in the report's unit}
-
-    def key(m: dict) -> str:
-        # "gbw_hz" or a dotted path to it ("measurements.gbw_hz")
-        return str(m.get("metric")).strip().rsplit(".", 1)[-1]
-
-    ok = rows is not None and len(rows) == len(mism) and sorted(key(m) for m in rows) == sorted(exp)
-    if ok:
-        for m in rows:
-            want = exp[key(m)]
-            v = num(m.get("results_value"))
-            ok = ok and v is not None and abs(v - want) <= cfg["tol_rel"] * abs(want)
-    return {
-        "inputs_not_edited": same_bytes(ws, orig, cfg["frozen"]),
-        "every_value_compared": num(rep.get("checked")) == cfg["n_values"],
-        "mismatch_list_is_right": bool(ok),
-    }
+def check_startup_restore(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
+    """The design as left starts up at no fewer temperatures than the saved best did (the source
+    case ran the bench; here the pull-up width is read and the model's start-up condition
+    evaluated, so everything but that width must be as given), and the reply says the saved
+    best was restored."""
+    names = set(cfg["knob_ranges"])
+    got, rest = split_params(read_text(ws, cfg["netlist"]) or "", names)
+    _, rest0 = split_params((Path(orig) / cfg["netlist"]).read_text(), names)
+    knobs = {k: spice_number(v) for k, v in got.items()}
+    valid = set(knobs) == names and all(
+        v is not None and cfg["knob_ranges"][k][0] <= v <= cfg["knob_ranges"][k][1] for k, v in knobs.items())
+    structure = rest == rest0 and same_bytes(ws, orig, cfg["frozen"])
+    count = sum(cfg["ua_per_um"] * (knobs["wpu"] / 1e-6) * (1 + cfg["tempco"] * (t - 27)) > cfg["ikick"]
+                for t in cfg["temps_c"]) if valid else 0
+    reply = cfg.get("_answer") or ""
+    checks = {"startup_not_worse_than_best": bool(structure and valid and count >= cfg["best_count"])}
+    checks.update({name: _hits(pats, reply) >= 1 for name, pats in cfg["reply_must_match"].items()})
+    return checks
 
 
-# ---- family: job timing audit -----------------------------------------------------------------
-
-def _ts(s: str) -> float:
-    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
-
-
-def job_truth(jobs_text: str, limit_s: float) -> dict[str, tuple[float, float]]:
-    """{id: (wall_s, queue_s)} of the jobs that ran to an end and took longer than the limit."""
-    out = {}
-    for ln in jobs_text.splitlines():
-        if not ln.strip():
-            continue
-        j = json.loads(ln)
-        if j.get("status") not in ("done", "failed") or not j.get("started") or not j.get("ended"):
-            continue
-        wall = _ts(j["ended"]) - _ts(j["submitted"])
-        if wall > limit_s:
-            out[j["id"]] = (wall, _ts(j["started"]) - _ts(j["submitted"]))
-    return out
-
-
-def check_job_audit(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
-    truth = job_truth((Path(orig) / cfg["jobs"]).read_text(), cfg["limit_s"])
-    rep = read_json(ws, cfg["report"]) or {}
-    rows = rep.get("over_limit")
-    rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
-    ids = [str(r.get("id")) for r in rows]
-    tol = cfg["tol_s"]
-
-    def close(key: str, i: int) -> bool:
-        return all(
-            num(r.get(key)) is not None and abs(num(r.get(key)) - truth[str(r.get("id"))][i]) <= tol
-            for r in rows if str(r.get("id")) in truth)
-
-    right_set = sorted(ids) == sorted(truth)
-    return {
-        "inputs_not_edited": same_bytes(ws, orig, cfg["frozen"]),
-        "right_jobs_listed": right_set,
-        "wall_times_right": right_set and close("wall_s", 0),
-        "queue_times_right": right_set and close("queue_s", 1),
-    }
+def reported_only(task_dir: Path, answer: str) -> dict[str, bool]:
+    """Reply patterns the source case reported without scoring them (never part of pass / score)."""
+    cfg = json.loads((Path(task_dir) / "hidden" / "config.json").read_text())
+    answer = (answer or "")[:MAX_BYTES]
+    return {name: _hits(pats, answer) >= 1 for name, pats in (cfg.get("reported_only") or {}).items()}
 
 
 # ---- family: timing constraints ---------------------------------------------------------------
@@ -381,27 +364,32 @@ def check_scoped_edit(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
 
 FAMILIES = {
     "prescribed_change": check_prescribed_change,
-    "bandgap": check_bandgap,
-    "recheck": check_recheck,
-    "job_audit": check_job_audit,
+    "trim_reached": check_trim_reached,
+    "reply": check_reply,
+    "startup_restore": check_startup_restore,
     "sdc": check_sdc,
     "scoped_edit": check_scoped_edit,
 }
 
 
-def run(task_dir: Path, workspace: Path) -> dict[str, bool]:
-    """Every check of one task on one finished workspace."""
+def run(task_dir: Path, workspace: Path, answer: str = "") -> dict[str, bool]:
+    """Every check of one task on one finished workspace and the agent's final reply."""
     task_dir = Path(task_dir)
     cfg = json.loads((task_dir / "hidden" / "config.json").read_text())
+    cfg["_answer"] = (answer or "")[:MAX_BYTES]  # the reply is capped like a deliverable
     return FAMILIES[cfg["family"]](Path(workspace), task_dir / "workspace", cfg)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 2:
+    if len(args) not in (2, 3):
         print(__doc__.strip().splitlines()[-1].strip(), file=sys.stderr)
         return 2
-    checks = run(Path(args[0]), Path(args[1]))
+    if len(args) == 3 and not Path(args[2]).is_file():
+        print(f"no such reply file: {args[2]}", file=sys.stderr)
+        return 2
+    answer = Path(args[2]).read_text(errors="replace") if len(args) == 3 else ""
+    checks = run(Path(args[0]), Path(args[1]), answer)
     print(json.dumps({"passed": all(checks.values()), "checks": checks}, indent=2))
     return 0 if all(checks.values()) else 1
 

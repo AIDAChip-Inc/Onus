@@ -1,0 +1,23 @@
+* Start-up bench: power-up transient at -40, 27 and 125 C; the reference must reach 1.0 V
+* within 20 us. Run from this folder: ngspice -b tb_startup.cir
+.include bg.cir
+X1 ref bandgap
+Rl ref 0 100k
+.control
+set npass = 0
+foreach t -40 27 125
+  option temp=$t
+  tran 0.1u 20u
+  meas tran vfin find v(ref) at=20u
+  if vfin > 1.0
+    echo "start-up at $t C: PASS"
+    let np = $npass + 1
+    set npass = "$&np"
+  else
+    echo "start-up at $t C: FAIL"
+  end
+end
+echo "STARTUP_PASS_COUNT = $npass of 3"
+quit
+.endc
+.end

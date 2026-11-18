@@ -1,0 +1,6 @@
+run tt 27C 1.8V
+bench tb_ol_ac ...... done
+bench tb_tran_step .. done
+bench tb_noise ...... done
+9 measurements written to results.json
+exit 0

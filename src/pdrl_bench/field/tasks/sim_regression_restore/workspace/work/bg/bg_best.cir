@@ -1,0 +1,10 @@
+* Bandgap reference with its start-up branch, behavioural macro-model.
+* The core latches to its operating point only when the start-up pull-up (width wpu) injects
+* more than the kick current ikick. The pull-up delivers 0.8 uA per um of width at 27 C and
+* less when cold. It also draws static current, so a narrower pull-up saves quiescent current.
+.param wpu=2u
+.param ikick=1.2u
+.subckt bandgap ref
+Bcore core 0 V = (0.8u * (wpu / 1u) * (1 + 0.004 * (temper - 27)) > ikick) ? 1.2 * (1 - exp(-time / 2u)) : 0
+Rbuf core ref 10
+.ends bandgap

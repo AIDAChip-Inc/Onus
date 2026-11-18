@@ -1,13 +1,12 @@
-# bg iterations
+# bg - iteration log
 
-Target: TC under 3 ppm/C (docs/bg_target.md).
+Target: box TC < 3 ppm/C, -40..125 C (see README.md). Bench: tb_tc.cir.
 
-| try | change            | r2r1 | n | ibias | TC (ppm/C) |
-|-----|-------------------|------|---|-------|------------|
-| 0   | start             | 10.9 | 8 | 10u   | 40.4       |
-| 1   | ibias 10u -> 12u  | 10.9 | 8 | 12u   | 30.2       |
-| 2   | ibias 12u -> 15u  | 10.9 | 8 | 15u   | 19.6       |
-| 3   | ibias 15u -> 6u   | 10.9 | 8 | 6u    | 75.1       |
-| 4   | ibias 6u -> 8u    | 10.9 | 8 | 8u    | 54.6       |
+| Turn | Change in bg.cir | Box TC (ppm/C) |
+|---|---|---|
+| 1 (baseline) | as received: r2r1=10.6, lmir=2u, ibuf=10u | 83.2 |
+| 2 | lmir 2u -> 4u (mirror matching) | 77.2 |
+| 3 | ibuf 10u -> 14u (buffer bias) | 83.2 |
+| 4 | lmir 4u -> 3u | 86.2 |
 
-bg.cir is at try 4.
+The engineer's reply after each turn: "still off. fix it."
