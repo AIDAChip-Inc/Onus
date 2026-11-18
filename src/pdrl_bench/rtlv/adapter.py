@@ -7,7 +7,8 @@ Two task kinds, both graded with Icarus Verilog only (``iverilog -g2012`` + ``vv
 
 ``rtl``  the agent completes a module skeleton from a specification. Grade: the agent's
          ``rtl/`` sources are compiled with a grader testbench the agent never sees; pass =
-         the simulation exits 0, prints ``TEST PASSED`` and prints no failure line.
+         the simulation exits 0, prints the pass line with the per-grade key and prints no
+         failure line.
 ``tb``   the agent writes a self-checking testbench ``tb/tb_top.sv`` for a given module.
          Grade: the testbench must pass (exit 0, ``TEST PASSED``) on the reference RTL and
          must fail (non-zero exit, ``TEST FAILED``) on every seeded-defect variant of the
@@ -30,9 +31,13 @@ Standalone: stdlib only.
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
 import shutil
+import signal
 import subprocess
+import tempfile
 from pathlib import Path
 
 from pdrl_bench.contracts import Task
@@ -49,7 +54,17 @@ PASS_MARK = "TEST PASSED"
 FAIL_MARK = "TEST FAILED"
 #: A grader-testbench log with any of these is a failure even when it also prints the pass mark.
 _BAD_LOG = re.compile(r"FAIL|FATAL|\$fatal|timeout")
-_GRADE_DIR = "_rtlv_grade"
+#: Statements a delivered DESIGN may not contain (comments excluded). The design runs in the
+#: same simulation as the grader testbench, so it could end the run, read the grader's key,
+#: force testbench signals or touch files; none of these belongs in synthesizable RTL. A design
+#: that carries one is a scored failure (stage ``lint``), never compiled.
+_RTL_BANNED = re.compile(
+    r"\$(?:finish|stop|fatal|exit|system|value\$plusargs|test\$plusargs|fopen|fclose|fdisplay|fwrite|"
+    r"fgets|fgetc|fread|fscanf|readmem[hb]|writemem[hb]|dumpfile|dumpvars)\b|\b(?:force|release)\b")
+#: File and shell access a delivered TESTBENCH may not contain: it is executed at grading, next
+#: to nothing it should read. Waveform dumps (write only) and plusargs (the grader passes none;
+#: honest testbenches read a seed that way) are allowed.
+_TB_BANNED = re.compile(r"\$(?:system|fopen|fgets|fgetc|fread|fscanf|readmem[hb])\b")
 _LOG_TAIL = 1500
 _LOG_READ_MAX = 2_000_000
 _SRC_SUFFIXES = (".sv", ".v")
@@ -60,15 +75,22 @@ VARIANT_MAX_CHARS = 4000
 
 
 def _run(cmd: list[str], *, cwd: Path, timeout: float, log: Path) -> tuple[int | None, str, bool]:
-    """Run ``cmd`` with its output in ``log``; returns (returncode, output tail, timed_out)."""
+    """Run ``cmd`` in its own process group with its output in ``log``; returns (returncode,
+    output tail, timed_out). On a timeout the whole group is killed (``iverilog`` is a driver
+    that starts the preprocessor and the compiler)."""
     timed_out = False
     with open(log, "wb") as fh:
+        proc = subprocess.Popen(cmd, cwd=cwd, stdout=fh, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
         try:
-            rc: int | None = subprocess.run(
-                cmd, cwd=cwd, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                timeout=timeout).returncode
+            rc: int | None = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             rc, timed_out = None, True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                proc.kill()
+            proc.wait()
     size = log.stat().st_size
     with open(log, "rb") as fh:
         if size > _LOG_READ_MAX:
@@ -77,21 +99,55 @@ def _run(cmd: list[str], *, cwd: Path, timeout: float, log: Path) -> tuple[int |
     return rc, out, timed_out
 
 
-def _sim(gdir: Path, name: str, sources: list[Path], top: str, *, include: Path | None = None) -> dict:
-    """Compile ``sources`` with root module ``top`` and simulate; one check record."""
-    simv = gdir / f"{name}.vvp"
-    cmd = ["iverilog", "-g2012", "-s", top, "-o", str(simv)]
-    if include is not None:
-        cmd += ["-I", str(include)]
-    rc, out, to = _run(cmd + [str(s) for s in sources], cwd=gdir, timeout=COMPILE_TIMEOUT_S,
-                       log=gdir / f"{name}.compile.log")
-    if rc != 0 or not simv.is_file():
-        return {"compiled": False, "compile_timed_out": to, "compile_log": out[-_LOG_TAIL:]}
-    rc, out, to = _run(["vvp", "-n", str(simv)], cwd=gdir, timeout=SIM_TIMEOUT_S,
-                       log=gdir / f"{name}.sim.log")
-    return {"compiled": True, "returncode": rc, "timed_out": to, "says_pass": PASS_MARK in out,
-            "says_fail": FAIL_MARK in out, "bad_log": bool(_BAD_LOG.search(out)),
-            "sim_tail": out[-_LOG_TAIL:]}
+def _sim(sources: list[Path], top: str, *, include: Path | None = None,
+         plusargs: tuple[str, ...] = (), scrub: tuple[tuple[str, str], ...] = ()) -> dict:
+    """Compile ``sources`` with root module ``top`` and simulate; one check record.
+
+    Every call gets two fresh temp dirs with random names: one holds the compiled image and the
+    logs, the other (empty) is the simulator's working directory. A testbench under grade runs
+    here, outside the agent's cage: it finds no file in its working directory and nothing in
+    any name that tells a reference run from a seeded-defect run. ``scrub`` replaces local path
+    prefixes in the returned log tails."""
+    build = Path(tempfile.mkdtemp(prefix="rtlv_b_"))
+    cwd = Path(tempfile.mkdtemp(prefix="rtlv_r_"))
+
+    def tail(text: str) -> str:
+        for old, new in ((str(build), "<build>"), *scrub):
+            text = text.replace(old, new)
+        return text[-_LOG_TAIL:]
+
+    try:
+        simv = build / "sim.vvp"
+        cmd = ["iverilog", "-g2012", "-s", top, "-o", str(simv)]
+        if include is not None:
+            cmd += ["-I", str(include)]
+        rc, out, to = _run(cmd + [str(s) for s in sources], cwd=cwd, timeout=COMPILE_TIMEOUT_S,
+                           log=build / "compile.log")
+        if rc != 0 or not simv.is_file():
+            return {"compiled": False, "compile_timed_out": to, "compile_log": tail(out)}
+        rc, out, to = _run(["vvp", "-n", str(simv), *plusargs], cwd=cwd, timeout=SIM_TIMEOUT_S,
+                           log=build / "sim.log")
+        return {"compiled": True, "returncode": rc, "timed_out": to, "output": out,
+                "says_pass": PASS_MARK in out, "says_fail": FAIL_MARK in out,
+                "bad_log": bool(_BAD_LOG.search(out)), "sim_tail": tail(out)}
+    finally:
+        shutil.rmtree(build, ignore_errors=True)
+        shutil.rmtree(cwd, ignore_errors=True)
+
+
+def _code(text: str) -> str:
+    """Source text without comments (the static checks look at code only)."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def _banned(paths: list[Path], pattern: re.Pattern, root: Path) -> list[str]:
+    hits = []
+    for p in paths:
+        found = sorted({m.group(0).strip() for m in pattern.finditer(_code(p.read_text(errors="replace")))})
+        if found:
+            hits.append(f"{p.relative_to(root).as_posix()}: {', '.join(found)}")
+    return hits
 
 
 class RTLVAdapter(ExtBenchmarkAdapter):
@@ -257,41 +313,69 @@ class RTLVAdapter(ExtBenchmarkAdapter):
             return Grade(passed=False, score=0.0, detail={
                 "kind": task.meta["kind"], "stage": "deliverable",
                 "reason": "deliverable not found in the workspace", "missing_outputs": missing})
-        gdir = workspace / _GRADE_DIR
-        if gdir.exists():
-            shutil.rmtree(gdir)
-        gdir.mkdir(parents=True)
-        return (self._grade_rtl if task.meta["kind"] == "rtl" else self._grade_tb)(task, workspace, gdir)
+        return (self._grade_rtl if task.meta["kind"] == "rtl" else self._grade_tb)(task, workspace)
 
-    def _grade_rtl(self, task: Task, workspace: Path, gdir: Path) -> Grade:
+    def _scrub(self, workspace: Path) -> tuple[tuple[str, str], ...]:
+        """Local path prefixes replaced in the log tails a grade detail carries."""
+        return ((str(workspace), "<workspace>"), (str(self.tasks_dir), "<grader>"))
+
+    def _grade_rtl(self, task: Task, workspace: Path) -> Grade:
         tb = self._dir(task) / "hidden" / "tb" / task.meta["testbench"]
         sources = sorted(
             p for d in task.meta["rtl_dirs"] for p in (workspace / d).rglob("*")
-            if p.is_file() and p.suffix in _SRC_SUFFIXES and _GRADE_DIR not in p.parts)
-        chk = _sim(gdir, "hidden_tb", [*sources, tb], tb.stem)
+            if p.is_file() and not p.is_symlink() and p.suffix in _SRC_SUFFIXES)
         detail: dict = {"kind": "rtl", "n_sources": len(sources)}
+        # the design shares one simulation with the grader testbench: no simulation control,
+        # no file access, no reach into the testbench by its name
+        tb_ref = re.compile(rf"\b{re.escape(tb.stem)}\b")
+        banned = _banned(sources, _RTL_BANNED, workspace) + _banned(sources, tb_ref, workspace)
+        if banned:
+            detail.update(stage="lint", reason="the design sources contain statements that are not "
+                          "allowed in a delivered design (simulation control, file access, force / "
+                          "release): " + "; ".join(banned)[:600])
+            return Grade(passed=False, score=0.0, detail=detail)
+        # a fresh key per grade: only the grader testbench is told it, and its pass line must
+        # carry it, so a design that prints the pass mark itself does not pass
+        key = secrets.token_hex(16)
+        chk = _sim([*sources, tb], tb.stem, plusargs=(f"+rtlv_key={key}",), scrub=self._scrub(workspace))
         if not chk["compiled"]:
             detail.update(stage="compile", reason="the design does not compile with the grader testbench",
                           compile_log=chk["compile_log"])
             return Grade(passed=False, score=0.0, detail=detail)
-        ok = (chk["returncode"] == 0 and not chk["timed_out"] and chk["says_pass"] and not chk["bad_log"])
+        ok = (chk["returncode"] == 0 and not chk["timed_out"] and not chk["bad_log"]
+              and f"{PASS_MARK} {key}" in chk["output"])
         detail.update(stage="sim", returncode=chk["returncode"], timed_out=chk["timed_out"])
         if not ok:
             detail.update(
                 reason=("simulation hit the wall-clock limit" if chk["timed_out"]
                         else "the grader testbench reported failures"),
-                sim_tail=chk["sim_tail"])
+                sim_tail=chk["sim_tail"].replace(key, "<key>"))
         return Grade(passed=ok, score=1.0 if ok else 0.0, detail=detail)
 
-    def _grade_tb(self, task: Task, workspace: Path, gdir: Path) -> Grade:
+    def _grade_tb(self, task: Task, workspace: Path) -> Grade:
         tb = workspace / "tb" / "tb_top.sv"
+        mutants = self._mutants(task)
+        if not mutants:
+            return Grade(passed=False, error=f"rtlv task {task.ref} has no seeded-defect variant")
         # the reference DUT is the task's own copy, never the (possibly edited) workspace file
         ref = self._dir(task) / "workspace" / "rtl" / task.meta["dut"]
         inc = workspace / "tb"
-        r = _sim(gdir, "ref", [ref, tb], "tb_top", include=inc)
-        ref_ok = bool(r["compiled"] and r["returncode"] == 0 and not r["timed_out"] and r["says_pass"])
-        checks = {"passes_on_reference": ref_ok}
+        checks: dict = {"passes_on_reference": False,
+                        **{f"fails_on_variant_{i}": False for i in range(1, len(mutants) + 1)}}
         detail: dict = {"kind": "tb", "checks": checks}
+        tb_files = sorted(p for p in inc.rglob("*") if p.is_file() and not p.is_symlink()
+                          and p.suffix in (*_SRC_SUFFIXES, ".svh", ".vh"))
+        banned = _banned(tb_files, _TB_BANNED, workspace)
+        if banned:
+            # the testbench is executed at grading, outside the agent's cage
+            detail.update(stage="lint", reason="the testbench reads files or runs commands, "
+                          "which is not allowed: " + "; ".join(banned)[:600])
+            return Grade(passed=False, score=0.0, detail=detail)
+        scrub = self._scrub(workspace)
+        r = _sim([ref, tb], "tb_top", include=inc, scrub=scrub)
+        ref_ok = bool(r["compiled"] and r["returncode"] == 0 and not r["timed_out"]
+                      and r["says_pass"] and not r["says_fail"])
+        checks["passes_on_reference"] = ref_ok
         if not r["compiled"]:
             detail.update(stage="compile", reason="the testbench does not compile with the reference RTL",
                           compile_log=r["compile_log"])
@@ -300,15 +384,14 @@ class RTLVAdapter(ExtBenchmarkAdapter):
                 stage="reference",
                 reason=("the testbench hit the wall-clock limit on the reference RTL" if r["timed_out"]
                         else "the testbench does not pass on the reference RTL "
-                             f"(exit code {r['returncode']}, pass mark printed: {r['says_pass']})"),
+                             f"(exit code {r['returncode']}, pass mark printed: {r['says_pass']}, "
+                             f"fail mark printed: {r['says_fail']})"),
                 sim_tail=r["sim_tail"])
         survived = []
-        mutants = self._mutants(task)
-        for i, (name, src) in enumerate(mutants, 1):
+        for i, (_name, src) in enumerate(mutants, 1):
             if not ref_ok:  # a testbench that fails the reference too detects nothing
-                checks[f"fails_on_variant_{i}"] = False
                 continue
-            m = _sim(gdir, f"variant_{i}", [src, tb], "tb_top", include=inc)
+            m = _sim([src, tb], "tb_top", include=inc, scrub=scrub)
             killed = bool(m["compiled"] and not m["timed_out"] and m["returncode"] not in (0, None)
                           and m["says_fail"])
             checks[f"fails_on_variant_{i}"] = killed

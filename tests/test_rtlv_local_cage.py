@@ -60,7 +60,10 @@ def test_profile_reallows_own_workspace_after_the_run_dir_deny(tmp_path, monkeyp
     prof = iso.render_profile(spec)
     deny = prof.index(f'(subpath "{iso.real(run)}")')
     allow = prof.rindex(f'(subpath "{iso.real(ws)}")')
-    assert prof.index("(deny file-read* file-write*") < deny < prof.rindex("(allow file-read* file-write*") < allow
+    last_allow = prof.rindex("(allow file-read* file-write*")
+    assert prof.index("(deny file-read* file-write*") < deny < last_allow < allow
+    # the turn's private CLI dir (config, transcripts, TMPDIR), also under the run dir, too
+    assert prof.rindex(f'(subpath "{iso.real(spec.cli_dir)}")') > last_allow
 
 
 @pytest.mark.skipif(shutil.which("iverilog") is None, reason="iverilog missing")

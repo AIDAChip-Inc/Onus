@@ -12,6 +12,9 @@ module tb_uart_rx;
 
     always #5 clk = ~clk;
     integer errors = 0;
+    // the grader passes a fresh key per grade; a pass line without it does not count
+    reg [8*64-1:0] rtlv_key = 0;
+    initial if (!$value$plusargs("rtlv_key=%s", rtlv_key)) rtlv_key = 0;
     integer n_valid = 0, n_ferr = 0;
     logic [7:0] last_data = 0;
 
@@ -93,7 +96,7 @@ module tb_uart_rx;
         // recovery: good byte after framing error
         send_byte(8'hC3, 1'b1); expect_byte(8'hC3);
 
-        if (errors == 0) $display("TEST PASSED");
+        if (errors == 0) $display("TEST PASSED %0s", rtlv_key);
         else $display("TEST FAILED: %0d errors", errors);
         $finish;
     end

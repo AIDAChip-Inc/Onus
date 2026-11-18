@@ -25,6 +25,11 @@ fleet.
   denied to the agent by the cage (measured on the live profile of a try: reads and listings
   of the tasks dir, the run dir, its `oracle/` dir and the run store are refused). All 116 tool
   calls of the 20 tries were checked afterwards: none names a path outside its own workspace.
+- The grader was hardened after the run (a review found that a design could print the pass
+  mark itself and that a testbench could read grader files; adapter README, "Grading"). All 20
+  graded workspaces were re-graded at $0 with the hardened grader: 20 pass, the same verdict
+  for every try. None of the 10 designs contains a simulation-control statement and none of the
+  10 testbenches reads a file.
 - A first screen (`rtlv-1-075a529`) was stopped after 2 finished tries and discarded: its run
   dir, with the reference solutions the oracle check had written, was readable from inside the
   cage. Neither finished try touched it. The fix is in this change

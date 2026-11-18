@@ -18,14 +18,28 @@ nothing else.
 
 `rtl` tasks: the agent's sources under `rtl/` are compiled with the task's grader testbench
 (root module fixed with `-s`, so a stray testbench of the agent's cannot end the simulation).
-Pass = exit code 0, `TEST PASSED` printed, and no line with `FAIL`, `FATAL` or `timeout`.
-Score 1 or 0.
+Pass = exit code 0, the testbench's pass line printed, and no line with `FAIL`, `FATAL` or
+`timeout`. Score 1 or 0. The design and the grader testbench share one simulation, so:
+
+- the grader gives the testbench a fresh random key per grade (`+rtlv_key=`) and the pass line
+  must carry it: a design that prints `TEST PASSED` itself does not pass;
+- design sources that contain simulation control (`$finish`, `$stop`, `$fatal`), plusarg
+  reads, file access, `force` / `release` or the grader testbench's module name are a scored
+  failure (stage `lint`) and are never compiled. Comments are ignored.
 
 `tb` tasks: the agent's `tb/tb_top.sv` (top module `tb_top`) is compiled against the task's own
 copy of the RTL (an edited `rtl/` in the workspace is ignored) and against each seeded-defect
 variant ("mutant"). It must end with exit code 0 and `TEST PASSED` on the reference, and with a
 non-zero exit code and `TEST FAILED` on every mutant. A testbench that fails the reference gets
-no credit for the mutants. Pass = every check; score = the fraction of checks met.
+no credit for the mutants, and one that prints both marks on the reference does not pass it.
+Pass = every check; score = the fraction of checks met. A testbench that reads files or runs
+commands (`$fopen`, `$readmemh`, `$system`, ...) is a scored failure (stage `lint`): it is
+executed by the grader. Plusargs and waveform dumps are allowed.
+
+Every compile and simulation runs in fresh temp dirs with random names (one for the compiled
+image and logs, an empty one as the simulator's working directory), removed afterwards:
+nothing is written into the workspace, and no file or name tells a reference run from a
+mutant run.
 
 Both: compile and simulation have a 120 s wall-clock limit each (a testbench watchdog counts
 simulated time only). A missing deliverable is a scored failure; a missing `iverilog` is a
@@ -55,10 +69,13 @@ Because the hidden material is committed here rather than kept in a clone under
 - Linux (bubblewrap): the cage binds only what it allows. Not exercised for this adapter yet:
   run `python -m pdrl_loop cage-check --adapter ext:rtlv` on the VM before a paid run there.
 
-Residual: at grading time the agent's testbench (`tb` tasks) is executed by `vvp` on the
-grading host, outside the agent's cage, next to copies of the reference RTL and the mutants.
-A testbench cannot learn the paths it would need from inside the cage, and a pass still needs
-a testbench that tells the reference from the mutants; the grader is not caged.
+Residual: at grading time the agent's code is executed by `vvp` on the grading host, outside
+the agent's cage (the grader is not caged). The static checks above and the blind working
+directory close the file and key channels found in review; they are pattern checks, not a
+sandbox. A design that reaches into the grader testbench by a hierarchical name it guessed is
+caught only through the testbench module name. That every mutant compiles and is killed by the
+reference testbench is checked by the $0 oracle check at the start of every run (a task whose
+reference does not score 1.0 never enters a split) and by the adapter tests.
 
 ## Provenance
 

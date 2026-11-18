@@ -14,6 +14,9 @@ module tb_crc16_uart_tx;
 
     always #5 clk = ~clk;
     integer errors = 0;
+    // the grader passes a fresh key per grade; a pass line without it does not count
+    reg [8*64-1:0] rtlv_key = 0;
+    initial if (!$value$plusargs("rtlv_key=%s", rtlv_key)) rtlv_key = 0;
 
     // ---- UART line monitor: collect every byte off the wire ----
     integer nrx = 0;
@@ -111,7 +114,7 @@ module tb_crc16_uart_tx;
             errors = errors + 1;
         end
 
-        if (errors == 0) $display("TEST PASSED");
+        if (errors == 0) $display("TEST PASSED %0s", rtlv_key);
         else $display("TEST FAILED: %0d errors", errors);
         $finish;
     end

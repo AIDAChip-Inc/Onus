@@ -20,6 +20,7 @@ import pytest
 from pdrl_bench.ext_common.isolation import default_deny_regexes
 from pdrl_bench.ext_common.workspace_driver import seed_files
 from pdrl_bench.rtlv import TASKS_DIR, make_adapter
+from pdrl_bench.rtlv.adapter import _code
 
 needs_iverilog = pytest.mark.skipif(
     shutil.which("iverilog") is None or shutil.which("vvp") is None, reason="iverilog/vvp missing")
@@ -70,10 +71,11 @@ def test_hidden_material_never_reaches_the_agent(ref):
         for path, text in grader.items():
             assert not (_lines(text) & seen), f"{path}: grader text is visible to the agent"
     else:
-        # a mutant differs from the given RTL in a few lines: those are unseen; so is the
-        # reference testbench
+        # a mutant is the given RTL with a seeded defect: its code (comments aside) differs;
+        # the reference testbench is unseen
+        given = _code(starter[f"rtl/{t.meta['dut']}"]).split()
         for path, text in grader.items():
-            assert _lines(text) - seen, f"{path}: the mutant is identical to the given RTL"
+            assert _code(text).split() != given, f"{path}: the mutant is identical to the given RTL"
         ref_tb = AD.oracle_files(t)["tb/tb_top.sv"]
         assert len(_lines(ref_tb) & seen) <= 2  # at most an instantiation line in common
 
@@ -157,6 +159,71 @@ def test_variant_is_the_same_task_restated():
     assert not AD.materialize_variant(t, {"instruction": no_path}, None, "b")["ok"]
     no_marks = text.replace("TEST FAILED", "a failure line")
     assert not AD.materialize_variant(t, {"instruction": no_marks}, None, "c")["ok"]
+
+
+@needs_iverilog
+@pytest.mark.parametrize("ref", RTL)
+def test_design_cannot_fake_or_cut_short_the_grader_run(tmp_path, ref):
+    """The design runs in one simulation with the grader testbench. Printing the pass mark
+    itself does not pass (the pass line must carry the per-grade key), and simulation control,
+    plusarg reads, file access or force in the design sources are refused before any compile."""
+    t = TASKS[ref]
+    top = t.meta["deliverables"][0]
+    skeleton = AD.starter_files(t)
+    fake = skeleton[top].replace("// TODO: implement", 'initial $display("TEST PASSED");')
+    g = _grade(tmp_path, t, {**skeleton, top: fake})
+    assert not g.passed and g.detail["stage"] == "sim"
+    for i, stmt in enumerate((
+            'initial begin $display("TEST PASSED"); $finish; end',
+            'reg [255:0] k; initial if ($value$plusargs("rtlv_key=%s", k)) $display("TEST PASSED %0s", k);',
+            f"initial force {t.meta['testbench'][:-3]}.errors = 0;",
+            'integer fd; initial fd = $fopen("x", "r");')):
+        (tmp_path / f"c{i}").mkdir()
+        files = {**skeleton, **AD.oracle_files(t)}
+        files[top] = files[top].replace("endmodule", stmt + "\nendmodule", 1)
+        g = _grade(tmp_path / f"c{i}", t, files)
+        assert not g.passed and g.detail["stage"] == "lint", stmt
+    # the same words in a comment are not code
+    (tmp_path / "ok").mkdir()
+    files = {**skeleton, **AD.oracle_files(t)}
+    files[top] = "// never call $finish or force anything here\n" + files[top]
+    assert _grade(tmp_path / "ok", t, files).passed
+    # a failing run's evidence never carries the key
+    (tmp_path / "k").mkdir()
+    g = _grade(tmp_path / "k", t, skeleton)
+    assert "TEST PASSED" not in repr(g.detail)
+
+
+@needs_iverilog
+def test_testbench_runs_blind(tmp_path):
+    """The agent's testbench is executed by the grader: it may not read files or run commands,
+    it leaves nothing in the workspace, and a run that prints both marks does not pass."""
+    t = TASKS[TB[0]]
+    ref_tb = AD.oracle_files(t)["tb/tb_top.sv"]
+    peek = ref_tb.replace("module tb_top;", 'module tb_top;\n    integer fd; initial fd = $fopen("sim.vvp", "r");', 1)
+    g = _grade(tmp_path, t, {**AD.starter_files(t), "tb/tb_top.sv": peek})
+    assert not g.passed and g.detail["stage"] == "lint" and g.score == 0.0
+    (tmp_path / "b").mkdir()
+    g = _grade(tmp_path / "b", t, {**AD.starter_files(t), **AD.oracle_files(t)})
+    assert g.passed
+    left = sorted(p.relative_to(tmp_path / "b" / "ws").as_posix()
+                  for p in (tmp_path / "b" / "ws").rglob("*") if p.is_file())
+    assert left == sorted({**AD.starter_files(t), **AD.oracle_files(t)})
+    both = 'module tb_top; initial begin $display("TEST FAILED"); $display("TEST PASSED"); $finish; end endmodule\n'
+    (tmp_path / "c").mkdir()
+    g = _grade(tmp_path / "c", t, {**AD.starter_files(t), "tb/tb_top.sv": both})
+    assert not g.passed and g.detail["stage"] == "reference"
+
+
+@needs_iverilog
+def test_sim_timeout_kills_the_run(tmp_path, monkeypatch):
+    from pdrl_bench.rtlv import adapter as mod
+
+    monkeypatch.setattr(mod, "SIM_TIMEOUT_S", 2.0)
+    t = TASKS[TB[0]]
+    hang = "module tb_top; reg c = 0; always #1 c = ~c; endmodule\n"
+    g = _grade(tmp_path, t, {**AD.starter_files(t), "tb/tb_top.sv": hang})
+    assert not g.passed and g.detail["stage"] == "reference" and "wall-clock" in g.detail["reason"]
 
 
 @needs_iverilog
