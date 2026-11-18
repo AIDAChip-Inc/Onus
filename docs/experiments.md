@@ -28,7 +28,9 @@ n2-standard-16; n2-standard-32 when the run has parallel tries, see below) or `t
 (Terminal-Bench 2.1, Docker VM, n2-standard-8; n2-standard-16 + 200 GB with parallel tries) or `swebench` (SWE-bench Verified through
 harbor's `swebench-verified@1.0` registry dataset: adapter `tb:swebench-verified`, the same
 Docker VM and runner, pin `src/pdrl_loop/swe_pin.json`). `--machine TYPE` (or
-`PDRL_MACHINE_TYPE`) overrides the machine type.
+`PDRL_MACHINE_TYPE`) overrides the machine type. `ext:rtlv` (4 in-repo synthetic tasks) is not
+wired into this entry script or the fleet: run it with `scripts/run_env.sh` (its
+[README](../src/pdrl_bench/rtlv/README.md) has the commands and the macOS cage notes).
 
 A paid kind is refused without `--cap USD` (no default cap exists) and without `--yes-spend`.
 The paid path is: `net_fw` -> `create_vm` (with a dead-man limit of 6 h smoke, 12 h screen,
@@ -78,6 +80,7 @@ Judges and fixer add about $0.5 per call, about 5 calls per round.
 | CVDP | `ext:cvdp` | Apache-2.0 / CC-BY-4.0 | 31 screened targets (proxy slice) | Opus 5.5 | $0.10 ($0.26) | ~0.6 min | screen cvdp-11 |
 | SGAnalog | `ext:sganalog` | Apache-2.0 | 81 of 81 (sz008/9 excluded) | Opus 5.5 | $0.08 ($0.37) | ~1.65 min (grading serialised) | screen sganalog-12 |
 | AnalogCoder | `ext:analogcoder` | MIT | 19 of 22 (p23/24 excluded) | Opus 5.5 | $0.11 ($0.39 final; $0.675 once) | ~0.75 min | paper run analogcoder-14 |
+| RTLV (in-repo, synthetic) | `ext:rtlv` | in-repo tasks (project licence pending) | 4 of 4 (2026-11-18) | Opus 5.5 | $0.35 ($0.73) | ~2 min (macOS, local) | [screen rtlv-1](../results/screen_rtlv_2026-11-18/README.md): 20 / 20 passed, no headroom |
 | Terminal-Bench 2.1 | `tb` | Apache-2.0 | harbor oracle per task, on the VM | Opus 4.8 | ~$0.5 ($1.37) | several min | smoke v2 (terminal-bench-5/6) |
 | SWE-bench Verified | `tb:swebench-verified` | MIT; task repos BSD-3 / MIT / Apache-2.0 | harbor oracle per instance, on the VM | Opus 5.5 | estimate ~$0.6 (not yet measured) | several min | none yet |
 
