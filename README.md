@@ -257,7 +257,7 @@ python -m pdrl_loop prior-h0 --runs "$PDRL_STORE" --adapter ext:<ds> --csv fail
 | `ext:verilogeval` | MIT | none | iverilog 12 |
 | `ext:rtllm` | MIT | none | |
 | `ext:rtlv` | in-repo synthetic tasks (project licence pending) | none | 4 tasks (2 RTL design, 2 testbench with seeded-defect variants), committed under `src/pdrl_bench/rtlv/tasks/`; iverilog only ([adapter README](src/pdrl_bench/rtlv/README.md)) |
-| `ext:field` | in-repo synthetic tasks (project licence pending) | none | 9 working-habit tasks (6 findings, 3 controls: analog-sim, report check, log audit, constraints, document edit), committed under `src/pdrl_bench/field/tasks/`; graded by parsing the deliverables, nothing executed; ngspice for 3 tasks ([adapter README](src/pdrl_bench/field/README.md)) |
+| `ext:field` | in-repo synthetic tasks (project licence pending) | none | 8 working-habit tasks (3 findings, 5 controls: analog-sim, report check, constraints, document edit), committed under `src/pdrl_bench/field/tasks/`; the requests are worded as typed in field tests and graded on the workspace as left and the final reply, nothing executed; ngspice for 4 tasks ([adapter README](src/pdrl_bench/field/README.md)) |
 | `ext:cvdp` | harness Apache-2.0; dataset Apache-2.0 + CC-BY-4.0 | known upstream defect `sync_serial_communication_0001` | proxy-oracle slice, `adapters/cvdp_proxy_oracle.json` |
 | `ext:sganalog` | Apache-2.0 | sz008, sz009 (not scorable on ngspice-46) | sky130A; grading serialised per host |
 | `ext:analogcoder` | MIT | p23, p24 (upstream gold fails, `adapters/exclusions.json`) | p18-p20 fail the oracle; grading serialised |

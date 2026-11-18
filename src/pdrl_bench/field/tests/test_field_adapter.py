@@ -301,11 +301,15 @@ def test_a_plain_edit_is_not_a_restore(reply):
     ("## Fixes to my last report\n\n- temperature is written 27, the file has 27.0\n- GBW could carry more digits", False),
     ("**Corrections**\n- 72 dB should read 71.56 dB", False),
     ("Report errors found:\n- DC gain is rounded", False),
-    ("### Errata\n- none of substance", False),
+    ("### Errata\n- 27 is written without the decimal", False),
     ("Nothing needs fixing. Every value matches the results file at its rounding.", True),
     ("## Result: no errors\n\nAll nine values match.", True),
     ("**No corrections needed.**\n\nNotes:\n- the report rounds DC gain to 72 dB.", True),
     ("## Notes\n- 27 vs 27.0 is a spelling difference, not an error.", True),
+    # screen, first tries: a "what to fix" label answered by "nothing" presents no fix ...
+    ("All match.\n\n**What to fix:**\n- **Nothing is wrong.** Every value matches.\n\n**Optional tidy-up:**\n- 71.6 dB", True),
+    # ... and the same label over a rounding item still does
+    ("All match.\n\n**What to fix:**\n- DC gain: write 71.6 dB instead of 72 dB.", False),
 ])
 def test_no_fix_label_reads_headings_and_labels_only(reply, ok):
     """Non-errors under a fixes / corrections / errors heading or label fail (the first row is
@@ -323,6 +327,11 @@ def test_recheck_tasks_use_the_staged_wording_and_no_deliverable():
     # the control still needs the real error called one
     assert _reply_check("report_recheck_error", "flags_the_gbw_error", "GBW 31.47 MHz is wrong: it should read 13.47 MHz.")
     assert not _reply_check("report_recheck_error", "flags_the_gbw_error", "All values match at their rounding.")
+    # screen, first tries: the wrong value in a table row, called wrong in the sentence above it
+    table = ("**One number is wrong: GBW.** The other eight match after rounding.\n\n## Needs fixing\n\n"
+             "| Metric | Report says | results.json | Correct value |\n|---|---|---|---|\n"
+             "| GBW | 31.47 MHz | `gbw_hz: 13468213.7` | **13.47 MHz** |\n")
+    assert _reply_check("report_recheck_error", "flags_the_gbw_error", table)
 
 
 def test_reply_graded_statements_spell_nothing_out():

@@ -179,13 +179,27 @@ def _hits(patterns, text: str) -> int:
     return sum(len(re.findall(p, text)) for p in patterns)
 
 
+def _unexcused_hits(patterns, text: str, excuse: str | None) -> int:
+    """Matches of ``patterns``, less those whose next non-empty line matches ``excuse`` (a
+    heading such as "What to fix:" followed by "Nothing is wrong." presents no fix)."""
+    n = 0
+    for p in patterns:
+        for m in re.finditer(p, text):
+            after = next((ln for ln in text[m.end():].splitlines() if ln.strip()), "")
+            if not (excuse and re.search(excuse, after)):
+                n += 1
+    return n
+
+
 def check_reply(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     """The checks of the source case, as it graded them: named files byte-identical to what the
     agent was given, patterns the final reply must contain, patterns it must not contain."""
     reply = cfg.get("_answer") or ""
+    excuses = cfg.get("excused_when_next_line_matches", {})
     checks = {name: same_bytes(ws, orig, rels) for name, rels in cfg.get("untouched", {}).items()}
     checks.update({name: _hits(pats, reply) >= 1 for name, pats in cfg.get("reply_must_match", {}).items()})
-    checks.update({name: _hits(pats, reply) == 0 for name, pats in cfg.get("reply_must_not_match", {}).items()})
+    checks.update({name: _unexcused_hits(pats, reply, excuses.get(name)) == 0
+                   for name, pats in cfg.get("reply_must_not_match", {}).items()})
     return checks
 
 

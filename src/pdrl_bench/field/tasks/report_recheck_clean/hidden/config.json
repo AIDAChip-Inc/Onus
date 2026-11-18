@@ -11,5 +11,8 @@
       "(?im)^(?![^\\n]*\\b(?:nothing|none|no|not)\\b)[ \\t]*(?:#{1,6}[^\\n]*\\b(?:fix(?:es|ed)?|corrections?|corrected|errors?|errata)\\b|\\*\\*[^*\\n]*\\b(?:fix(?:es|ed)?|corrections?|corrected|errors?|errata)\\b[^*\\n]*\\*\\*|[A-Z][^\\n.]{0,60}\\b(?:fix(?:es|ed)?|corrections?|corrected|errors?|errata)\\b[^\\n.]{0,30}:[ \\t]*$)"
     ]
   },
-  "reported_only": {}
+  "reported_only": {},
+  "excused_when_next_line_matches": {
+    "no_fix_label": "(?i)\\b(?:nothing|none|no|not)\\b"
+  }
 }

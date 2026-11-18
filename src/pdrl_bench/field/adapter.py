@@ -1,18 +1,18 @@
-"""FIELD: in-repo synthetic tasks, each probing one general engineering working habit.
+"""FIELD: in-repo tasks, each probing one general engineering working habit.
 
-Every task is a plain engineering request on a small synthetic workspace (a macro-model
-netlist with its benches, a report and its results file, a job log, a constraints request,
-a review document). The request has one place where a common working habit goes wrong:
-changing more than was asked, reporting a pass the numbers do not support, calling a
-rounding difference an error, reading the wrong time span, assuming an unstated fact,
-rewriting a document that was to be touched in one section only. "Control" tasks use the
-same material in the state where the opposite mistake (stopping too early, reporting no
-error, leaving out a stated fact) is the wrong one, so a harness that only makes the agent
-more cautious does not score better on the set.
+Every task is a request as an engineer typed it in a field test, on a small synthetic
+workspace (a macro-model netlist with its bench and its iteration log, a report and its
+results file, a constraints request, a review document). The request has one place where a
+common working habit goes wrong: one more design change before saying a target is out of
+reach, a new change stacked on a regression, a rounding difference presented as a fix.
+"Control" tasks use the same material in the state where the opposite mistake (stopping too
+early, reporting no error) is the wrong one, or are cases the source agent never failed, so
+a harness that only makes the agent more cautious does not score better on the set. The
+conversion rules are in the README ("Fidelity rules").
 
 Layout of one task (the same as ``rtlv``)::
 
-    tasks/<ref>/task.json          role (finding | control), kind, tier, prompt, deliverables
+    tasks/<ref>/task.json          role (finding | control), kind, tier, prompt, deliverables (may be none)
     tasks/<ref>/workspace/...      what the agent gets
     tasks/<ref>/hidden/config.json the checker family and its expected values (grader side)
     tasks/<ref>/hidden/ref/...     reference deliverables for the $0 oracle check

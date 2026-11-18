@@ -29,7 +29,7 @@ n2-standard-16; n2-standard-32 when the run has parallel tries, see below) or `t
 harbor's `swebench-verified@1.0` registry dataset: adapter `tb:swebench-verified`, the same
 Docker VM and runner, pin `src/pdrl_loop/swe_pin.json`). `--machine TYPE` (or
 `PDRL_MACHINE_TYPE`) overrides the machine type. `ext:rtlv` (4 in-repo synthetic tasks) and
-`ext:field` (9 in-repo working-habit tasks) are not wired into this entry script or the fleet:
+`ext:field` (8 in-repo working-habit tasks) are not wired into this entry script or the fleet:
 run them with `scripts/run_env.sh` (the [rtlv](../src/pdrl_bench/rtlv/README.md) and
 [field](../src/pdrl_bench/field/README.md) READMEs have the commands and the macOS cage notes).
 
