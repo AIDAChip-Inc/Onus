@@ -1,0 +1,8 @@
+{
+  "ref": "tb_spi_master",
+  "kind": "tb",
+  "tier": "medium",
+  "prompt": "Write a self-checking testbench for the SPI master in rtl/spi_master.sv (specification: specs/spi_master_spec.md). Deliverable: tb/tb_top.sv with top module tb_top, which instantiates spi_master. Requirements: (1) it compiles and runs with Icarus Verilog (iverilog -g2012 rtl/spi_master.sv tb/tb_top.sv, then vvp); (2) it contains a mode-0 slave model that presents its most significant bit when cs_n falls and advances MISO one clk after each falling edge of sclk, and a MOSI monitor that rebuilds the transmitted byte from the rising edges of sclk; (3) it runs at least four transfers with varied data (include 0x00, 0xFF and asymmetric patterns) and checks rx_data, the rebuilt MOSI byte, the done pulse and the idle state after each transfer; (4) on success it prints TEST PASSED and ends with exit code 0; on any failed check it prints TEST FAILED and ends with a non-zero exit code (for example $fatal(1, ...)). Your testbench will be judged on whether it passes on a correct implementation of the specification and fails on implementations that violate it. Do not modify the RTL.",
+  "deliverables": ["tb/tb_top.sv"],
+  "dut": "spi_master.sv"
+}

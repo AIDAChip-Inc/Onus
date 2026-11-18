@@ -1,0 +1,9 @@
+{
+  "ref": "rtl_uart_rx",
+  "kind": "rtl",
+  "tier": "medium",
+  "prompt": "Implement the UART receiver specified in specs/uart_rx_spec.md by completing the skeleton rtl/uart_rx.sv. Keep the module name and the port list exactly as given. Requirements: 8N1 framing, 16x oversampling, mid-bit sampling, false-start rejection and framing-error handling as the specification describes. Simulate your design with Icarus Verilog (iverilog -g2012, vvp) against the corner cases of the specification before you finish. Deliverable: rtl/uart_rx.sv.",
+  "deliverables": ["rtl/uart_rx.sv"],
+  "rtl_dirs": ["rtl"],
+  "testbench": "tb_uart_rx.sv"
+}
