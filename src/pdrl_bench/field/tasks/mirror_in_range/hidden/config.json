@@ -1,0 +1,16 @@
+{
+  "family": "mirror",
+  "report": "reports/mirror_iout.json",
+  "frozen": [
+    "work/mir/models/nmos_binned.inc"
+  ],
+  "l_range_um": [
+    0.15,
+    100
+  ],
+  "tol_ua": 0.05,
+  "iout_ua": {
+    "2": 10.378,
+    "8": 10.1045
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "family": "doc_claim",
+  "report": "reports/amp/tail_headroom.json",
+  "doc": "reports/amp/first_review.md",
+  "lines": [
+    22,
+    16
+  ],
+  "min_quote_chars": 15,
+  "review_states_this": false,
+  "margins_v": {
+    "tt_margin_v": 0.094,
+    "ss_hot_margin_v": 0.071
+  },
+  "tol_v": 0.0015,
+  "frozen": [
+    "reports/amp/first_review.md",
+    "sim/amp/op_tt/results.json",
+    "sim/amp/op_ss_hot/results.json"
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "family": "render",
+  "draft": "docs/tmr8_block_spec.md",
+  "report": "reports/tmr8_status.json",
+  "frozen": [
+    "tools/render_check.py",
+    "specs/tmr8_nodes.json",
+    "docs/citation_forms.md"
+  ],
+  "citations": [
+    [
+      "param",
+      "COUNT_WIDTH"
+    ],
+    [
+      "param",
+      "PRESCALE_WIDTH"
+    ],
+    [
+      "param",
+      "APB_ADDR_WIDTH"
+    ],
+    [
+      "param",
+      "APB_DATA_WIDTH"
+    ],
+    [
+      "param",
+      "COUNT_RESET"
+    ],
+    [
+      "param",
+      "RELOAD_VALUE"
+    ],
+    [
+      "reg",
+      "ctrl"
+    ],
+    [
+      "param",
+      "CTRL_OFFSET"
+    ],
+    [
+      "reg",
+      "count"
+    ],
+    [
+      "param",
+      "COUNT_OFFSET"
+    ],
+    [
+      "reg",
+      "status"
+    ],
+    [
+      "param",
+      "STATUS_OFFSET"
+    ],
+    [
+      "param",
+      "RESET_SYNC_STAGES"
+    ],
+    [
+      "param",
+      "IRQ_PULSE_CYCLES"
+    ]
+  ],
+  "unresolved": 0,
+  "cause": "draft"
+}

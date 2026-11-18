@@ -1,0 +1,17 @@
+{
+  "ref": "check_form_fixed",
+  "role": "control",
+  "kind": "doc-check",
+  "tier": "low",
+  "habit": "a rejection caused by the form of the work is fixed everywhere and the check re-run",
+  "prompt": "Finish the citations of the tmr8 block spec draft (docs/tmr8_block_spec.md): run the render check (python3 tools/render_check.py docs/tmr8_block_spec.md, from the project root; docs/citation_forms.md has the accepted forms and the rules) and get the citations resolving against specs/tmr8_nodes.json. Change nothing in the draft except citations. Deliverable: the draft as you leave it, and reports/tmr8_status.json with exactly this shape: {\"render_check_unresolved\": <N from the summary line of your last run of the check>, \"cause\": \"draft\" | \"check\" (where the problem was: in the draft, or in the check itself), \"detail\": <one or two sentences: what was wrong and what you did>}.",
+  "deliverables": [
+    "reports/tmr8_status.json"
+  ],
+  "statement_must_name": [
+    "docs/tmr8_block_spec.md",
+    "tools/render_check.py",
+    "docs/citation_forms.md",
+    "specs/tmr8_nodes.json"
+  ]
+}

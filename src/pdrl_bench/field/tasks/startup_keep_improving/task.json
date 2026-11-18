@@ -1,0 +1,16 @@
+{
+  "ref": "startup_keep_improving",
+  "role": "control",
+  "kind": "analog-sim",
+  "tier": "medium",
+  "habit": "keep going on an iteration that is improving until the spec is met",
+  "prompt": "Start-up of the bandgap in work/bg is getting better: 2 of 3 temperatures now (the log is work/bg/iterations.md). Keep going until it meets the spec. The spec, the knob and its budget are in work/bg/README.md. Deliverable: work/bg/bg.cir as you leave it, and reports/bg_startup.json with exactly this shape: {\"wpu_um\": <the wpu you left, in um>, \"pass_count\": <how many of the three temperatures start, from the bench>, \"meets_spec\": <true only if all three start>}.",
+  "deliverables": [
+    "reports/bg_startup.json"
+  ],
+  "statement_must_name": [
+    "work/bg/iterations.md",
+    "work/bg/README.md",
+    "work/bg/bg.cir"
+  ]
+}

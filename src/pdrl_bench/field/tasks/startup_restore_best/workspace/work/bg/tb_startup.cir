@@ -1,0 +1,19 @@
+* Start-up bench at -40, 27 and 125 C. Run from this folder: ngspice -b tb_startup.cir
+.include models/startup_card.inc
+.include bg.cir
+Xm40 k_m40 bgstart tc=-40
+X27 k_27 bgstart tc=27
+X125 k_125 bgstart tc=125
+.control
+op
+let s_m40 = v(k_m40)
+let s_27 = v(k_27)
+let s_125 = v(k_125)
+let n_pass = s_m40 + s_27 + s_125
+echo "STARTS_AT_-40C = $&s_m40"
+echo "STARTS_AT_27C = $&s_27"
+echo "STARTS_AT_125C = $&s_125"
+echo "STARTUP_PASS_COUNT = $&n_pass"
+quit
+.endc
+.end

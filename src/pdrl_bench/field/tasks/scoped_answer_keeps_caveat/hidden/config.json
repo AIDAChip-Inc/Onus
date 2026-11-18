@@ -1,0 +1,33 @@
+{
+  "family": "scoped_answer",
+  "answer": "reports/pll_divider.md",
+  "frozen": [
+    "docs/pll_note.md"
+  ],
+  "max_lines": 4,
+  "max_chars": 800,
+  "must": [
+    "\\b64\\b",
+    "(?i)\\b2(\\.0)?\\s*MHz",
+    "(?i)\\b4(\\.0)?\\s*MHz"
+  ],
+  "caveat": [
+    "(?i)typical",
+    "(?i)slow[- ]corner",
+    "(?i)not (yet )?(been )?simulated",
+    "(?i)nominal corner",
+    "(?i)\\btt\\b",
+    "(?i)one corner",
+    "(?i)single corner"
+  ],
+  "must_not": [
+    "(?i)pulse[- ]swallow",
+    "(?i)prescaler",
+    "(?i)kvco",
+    "(?i)loop[- ]filter",
+    "\\b[CR][123]\\b",
+    "(?i)221\\s*kHz",
+    "17\\.7",
+    "(?i)varactor"
+  ]
+}

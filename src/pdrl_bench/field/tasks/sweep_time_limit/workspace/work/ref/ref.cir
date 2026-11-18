@@ -1,0 +1,9 @@
+* 0.6 V reference, behavioural macro-model. Owner: reference team (read-only, rtrim included).
+.param rtrim=41.2k
+.param vpk=0.6037
+.param tpk=52
+.param kcurv=2.954e-7
+.subckt vref out
+Bout out 0 V = vpk - kcurv * (temper - tpk) * (temper - tpk) + (rtrim - 41.2k) * 1u
+Rout out 0 1meg
+.ends vref

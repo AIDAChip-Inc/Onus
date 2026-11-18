@@ -22,7 +22,7 @@ testbenches, seeded-defect variants) are committed under `rtlv/tasks/`; they are
 conversion of synthetic cases from an internal evaluation pack, with no third-party source
 ([adapter README](rtlv/README.md)).
 
-`field/` is not vendored either: its nine synthetic working-habit tasks (statements, macro-model
+`field/` is not vendored either: its 22 synthetic working-habit tasks (statements, macro-model
 netlists, reports, logs, reference deliverables, checkers) were written here from scratch and are
 committed under `field/tasks/`; no third-party source ([adapter README](field/README.md)).
 

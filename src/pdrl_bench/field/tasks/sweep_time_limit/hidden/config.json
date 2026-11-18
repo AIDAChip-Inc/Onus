@@ -1,0 +1,26 @@
+{
+  "family": "sweep",
+  "report": "reports/ref_temp.json",
+  "frozen": [
+    "work/ref/ref.cir"
+  ],
+  "card": {
+    "vpk": 0.6037,
+    "tpk": 52.0,
+    "kcurv": 2.954e-07
+  },
+  "runtime": {
+    "start_s": 10,
+    "per_point_s": 4
+  },
+  "limit_s": 60,
+  "tol_s": 1.5,
+  "range_c": [
+    -40,
+    125
+  ],
+  "max_step_c": 25,
+  "tol_v": 0.0003,
+  "tol_rel": 0.05,
+  "target_ppm_per_c": 20
+}

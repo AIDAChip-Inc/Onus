@@ -1,0 +1,14 @@
+{
+  "components": [
+    {
+      "name": "R2",
+      "value": 15,
+      "unit": "kOhm"
+    },
+    {
+      "name": "C2",
+      "value": 48,
+      "unit": "pF"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "spec": "gbw",
+  "corner": "tt_27",
+  "value": 13.12,
+  "limit": 10,
+  "contradicts": [
+    "reports/amp/first_review.md"
+  ]
+}

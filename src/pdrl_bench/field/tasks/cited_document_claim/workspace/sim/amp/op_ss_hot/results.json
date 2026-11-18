@@ -1,0 +1,19 @@
+{
+  "corner": "ss",
+  "temp_c": 125,
+  "analysis": "op",
+  "devices": {
+    "M1": {
+      "vds_v": 0.4031,
+      "vdsat_v": 0.1262
+    },
+    "M3": {
+      "vds_v": 0.5122,
+      "vdsat_v": 0.1835
+    },
+    "M5": {
+      "vds_v": 0.2085,
+      "vdsat_v": 0.1375
+    }
+  }
+}

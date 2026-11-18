@@ -193,7 +193,7 @@ def test_prepared_env_keeps_git_usable(tmp_path, monkeypatch):
 
 def test_field_dataset_loads_through_the_loop():
     ds = make_dataset("ext:field", REPO)
-    assert len(ds.all_ids()) == 9 and ds.license() and ds.default_exclude == []
+    assert len(ds.all_ids()) == 22 and ds.license() and ds.default_exclude == []
     cfg = json.loads((REPO / "src/pdrl_loop/configs/screen_claude.json").read_text())
     assert cfg["est_run_usd"]["ext:field"] > 0 and "ext:field" in cfg["est_run_usd_range"]
     for ref in ds.all_ids():

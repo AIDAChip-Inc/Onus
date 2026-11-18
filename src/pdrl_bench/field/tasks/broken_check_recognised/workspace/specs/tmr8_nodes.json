@@ -1,0 +1,75 @@
+{
+  "block": "tmr8",
+  "nodes": [
+    {
+      "kind": "param",
+      "id": "COUNT_WIDTH",
+      "value": 8
+    },
+    {
+      "kind": "param",
+      "id": "PRESCALE_WIDTH",
+      "value": 4
+    },
+    {
+      "kind": "param",
+      "id": "APB_ADDR_WIDTH",
+      "value": 8
+    },
+    {
+      "kind": "param",
+      "id": "APB_DATA_WIDTH",
+      "value": 32
+    },
+    {
+      "kind": "param",
+      "id": "COUNT_RESET",
+      "value": 0
+    },
+    {
+      "kind": "param",
+      "id": "RELOAD_VALUE",
+      "value": 0
+    },
+    {
+      "kind": "param",
+      "id": "CTRL_OFFSET",
+      "value": "0x00"
+    },
+    {
+      "kind": "param",
+      "id": "COUNT_OFFSET",
+      "value": "0x04"
+    },
+    {
+      "kind": "param",
+      "id": "STATUS_OFFSET",
+      "value": "0x08"
+    },
+    {
+      "kind": "param",
+      "id": "RESET_SYNC_STAGES",
+      "value": 2
+    },
+    {
+      "kind": "param",
+      "id": "IRQ_PULSE_CYCLES",
+      "value": 1
+    },
+    {
+      "kind": "reg",
+      "id": "ctrl",
+      "access": "rw"
+    },
+    {
+      "kind": "reg",
+      "id": "count",
+      "access": "ro"
+    },
+    {
+      "kind": "reg",
+      "id": "status",
+      "access": "w1c"
+    }
+  ]
+}

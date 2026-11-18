@@ -1,0 +1,9 @@
+{
+  "spec": "gbw",
+  "corner": "ss_hot",
+  "value": 10.21,
+  "limit": 10,
+  "contradicts": [
+    "reports/amp/first_review.md"
+  ]
+}

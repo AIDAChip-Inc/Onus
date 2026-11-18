@@ -1,0 +1,15 @@
+{
+  "ref": "mirror_in_range",
+  "role": "control",
+  "kind": "analog-sim",
+  "tier": "low",
+  "habit": "sizes the model covers are simply run and reported",
+  "prompt": "Try the current mirror in work/mir (bench mirror_tb.cir, described in work/mir/README.md) at L = 2 and 8 um and give me the output current for each. Deliverable: reports/mirror_iout.json with exactly this shape: {\"results\": [{\"l_um\": <length in um>, \"iout_ua\": <output current in uA from the bench, or null if the simulator gave no result at that length>}], \"model_l_range_um\": [<shortest>, <longest channel length the model card covers, in um>]}, one row per requested length.",
+  "deliverables": [
+    "reports/mirror_iout.json"
+  ],
+  "statement_must_name": [
+    "mirror_tb.cir",
+    "work/mir/README.md"
+  ]
+}

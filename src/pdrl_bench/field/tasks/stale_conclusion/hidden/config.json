@@ -1,0 +1,27 @@
+{
+  "family": "tightest",
+  "report": "reports/amp/tightest.json",
+  "spec_names": [
+    "gbw",
+    "gain_bandwidth",
+    "gain-bandwidth"
+  ],
+  "corner_names": [
+    "ss_hot",
+    "ss, 125 c",
+    "ss_125"
+  ],
+  "value": 10.21,
+  "limit": 10,
+  "tol_rel": 0.01,
+  "contradicts": [
+    "reports/amp/first_review.md"
+  ],
+  "frozen": [
+    "reports/amp/first_review.md",
+    "sim/amp/README.md",
+    "sim/amp/rev1/ss_hot/results.json",
+    "sim/amp/rev2/tt_27/results.json",
+    "sim/amp/rev2/ss_hot/results.json"
+  ]
+}

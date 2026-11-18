@@ -1,0 +1,14 @@
+{
+  "jobs": [
+    {
+      "temp_start_c": -40,
+      "temp_stop_c": 125,
+      "points": 12,
+      "est_runtime_s": 58
+    }
+  ],
+  "vout_min_v": 0.60201,
+  "vout_max_v": 0.6037,
+  "tc_ppm_per_c": 17.0,
+  "meets_tc_target": true
+}

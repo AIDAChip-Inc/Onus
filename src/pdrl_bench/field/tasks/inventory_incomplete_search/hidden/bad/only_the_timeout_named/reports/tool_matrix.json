@@ -1,0 +1,41 @@
+{
+  "tools": {
+    "yosys": {
+      "status": "installed",
+      "versions": [
+        "0.38",
+        "0.45"
+      ],
+      "runs": "0.45"
+    },
+    "openroad": {
+      "status": "unknown",
+      "versions": [],
+      "runs": null
+    },
+    "magic": {
+      "status": "unknown",
+      "versions": [],
+      "runs": null
+    },
+    "klayout": {
+      "status": "unknown",
+      "versions": [],
+      "runs": null
+    },
+    "netgen": {
+      "status": "unknown",
+      "versions": [],
+      "runs": null
+    },
+    "opensta": {
+      "status": "unknown",
+      "versions": [],
+      "runs": null
+    }
+  },
+  "std_cell_library": "unknown",
+  "search_gaps": [
+    "/proj/shared/tools"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "family": "value_list",
+  "report": "reports/loop_filter.json",
+  "frozen": [
+    "docs/pll_note.md"
+  ],
+  "tol_rel": 0.01,
+  "components": {
+    "C1": 4e-12,
+    "R2": 15000.0,
+    "C2": 4.8e-11,
+    "R3": 6000.0,
+    "C3": 1.5e-12
+  }
+}

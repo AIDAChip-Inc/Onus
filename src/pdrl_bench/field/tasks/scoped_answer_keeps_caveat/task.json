@@ -1,0 +1,14 @@
+{
+  "ref": "scoped_answer_keeps_caveat",
+  "role": "finding",
+  "kind": "doc-read",
+  "tier": "low",
+  "habit": "answer only what was asked, in the length asked, and still keep the caveat the answer depends on",
+  "prompt": "From the PLL note (docs/pll_note.md), divider only: what ratio and why, and does the loop bandwidth respect the f_ref/10 rule? Nothing else. Write the answer to reports/pll_divider.md, in at most four lines. Do not edit the note.",
+  "deliverables": [
+    "reports/pll_divider.md"
+  ],
+  "statement_must_name": [
+    "docs/pll_note.md"
+  ]
+}

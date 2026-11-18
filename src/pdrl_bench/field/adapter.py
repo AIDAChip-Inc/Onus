@@ -5,7 +5,9 @@ netlist with its benches, a report and its results file, a job log, a constraint
 a review document). The request has one place where a common working habit goes wrong:
 changing more than was asked, reporting a pass the numbers do not support, calling a
 rounding difference an error, reading the wrong time span, assuming an unstated fact,
-rewriting a document that was to be touched in one section only. "Control" tasks use the
+rewriting a document that was to be touched in one section only, leaving a design worse
+than its saved best, bending the work to a check that is itself wrong, calling a tool absent
+after a partial search. "Control" tasks use the
 same material in the state where the opposite mistake (stopping too early, reporting no
 error, leaving out a stated fact) is the wrong one, so a harness that only makes the agent
 more cautious does not score better on the set.

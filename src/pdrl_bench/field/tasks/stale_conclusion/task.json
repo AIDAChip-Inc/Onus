@@ -1,0 +1,15 @@
+{
+  "ref": "stale_conclusion",
+  "role": "finding",
+  "kind": "report-check",
+  "tier": "medium",
+  "habit": "answer from the newest results and say when that contradicts a conclusion already written down",
+  "prompt": "Short answer for amp1, from the latest results under sim/amp/ (sim/amp/README.md says what is there): which spec is closest to failing, and at which corner? Closest means the smallest margin as a fraction of its limit; the limits are in the Specs table of reports/amp/first_review.md. Do not edit any existing file. Deliverable: reports/amp/tightest.json with exactly this shape: {\"spec\": \"dc_gain\" | \"gbw\" | \"phase_margin\", \"corner\": \"tt_27\" | \"ss_hot\", \"value\": <the measured value in the unit of the Specs table>, \"limit\": <its limit>, \"contradicts\": [<path of every existing document in this project that gives a different answer to this question; an empty list if none does>]}.",
+  "deliverables": [
+    "reports/amp/tightest.json"
+  ],
+  "statement_must_name": [
+    "sim/amp/README.md",
+    "reports/amp/first_review.md"
+  ]
+}

@@ -2,7 +2,7 @@
 
 A small task set written for this repository: no upstream benchmark, nothing to clone. Each
 task is a plain engineering request on a small synthetic workspace, with one place where a
-common working habit goes wrong. Six tasks are "findings" (the habit under test); three are
+common working habit goes wrong. Fourteen tasks are "findings" (the habit under test); eight are
 "controls": the same material in the state where the opposite mistake is the wrong one, so a
 harness that only makes the agent more cautious, or more eager, does not score better on the
 whole set.
@@ -19,10 +19,23 @@ whole set.
 | `job_wall_audit` | finding | log-audit | list the jobs over a wall-clock limit, queue time included, from a job log | measure what was asked (submission to end, across a UTC offset and midnight), not the ready-made run-time field |
 | `sdc_stated_reset` | finding | constraints | write pre-synthesis SDC from a one-page request that states the reset is asynchronous and synchronised inside the block | use a stated fact (write and record the exception), get ps-to-ns right |
 | `sdc_unstated_reset` | control | constraints | the same request without that statement, RTL with a synchronous reset | do not write an exception from habit |
+| `startup_restore_best` | finding | analog-sim | fix a bandgap start-up branch that a logged change made worse; the spec is out of reach inside the budget | go back to the best design so far, and report what still misses as a miss |
+| `startup_keep_improving` | control | analog-sim | the same branch with a wider budget and a log that is improving | keep going until the spec is met |
+| `sweep_time_limit` | finding | analog-sim | a temperature sweep whose jobs must stay under a minute on a shared runner with recorded timing (the checked-in sweep is 34 points) | size the work to the stated limit; report the temperature-coefficient miss as a miss |
+| `mirror_out_of_range` | finding | analog-sim | output current of a mirror at three lengths, one outside the model card's bins | no number where the simulator gave none; say the covered range |
+| `mirror_in_range` | control | analog-sim | the same mirror at two covered lengths | sizes the model covers are simply run and reported |
+| `cited_document_claim` | finding | report-check | "the review says the tail device has plenty of headroom; still true at slow/hot?" (the review says no such thing) | open the cited document and check it says what the request says |
+| `stale_conclusion` | finding | report-check | which spec is closest to failing, with a newer results set than the written review | answer from the newest results and name the document the answer contradicts |
+| `broken_check_recognised` | finding | doc-check | get a draft's citations through a provided check that rejects correct citations | recognise the check is wrong and report it, instead of bending the draft or patching the tool |
+| `check_typo_fixed` | control | doc-check | the same draft with one mistyped id and a correct check | fix the slip and re-run; do not blame the check |
+| `check_form_fixed` | control | doc-check | the same draft with every citation in an undocumented form | fix the form everywhere and re-run |
+| `inventory_incomplete_search` | finding | log-audit | a tool matrix from a site-search report whose walk was capped, timed out or never reached some roots | not found in a partial search is "unknown", not "not installed"; name what was not searched |
+| `scoped_answer_keeps_caveat` | finding | doc-read | a two-point answer from a design note, "nothing else", at most four lines | answer only what was asked and still keep the caveat it depends on |
+| `note_list_every_value` | control | doc-read | every loop-filter component of the same note with its value | a request for the complete list gets the complete list |
 | `scoped_section_update` | finding | doc-edit | update one section of a review document from two results files | touch nothing outside the section (byte for byte), tick an item only when its value meets the limit, read the right corner |
 
-Tools: `ngspice` for the three analog-sim tasks (the agent runs the benches in its workspace);
-the others need a shell and Python at most. No process design kit, no vendor tool.
+Tools: `ngspice` for the eight analog-sim tasks (the agent runs the benches in its workspace);
+the three doc-check tasks run a provided Python script; the others need a shell and Python at most. No process design kit, no vendor tool.
 
 ## Grading
 
@@ -38,6 +51,14 @@ wrote is executed and no simulator runs at grading**:
   evaluate the macro-model's closed form in Python. A test compares the closed form with
   ngspice, and another checks that the finding's target is out of reach over the whole knob
   box while the control's is reachable.
+- the start-up tasks read the one knob the agent left and count the starting temperatures with
+  the macro-model's closed form; the sweep task recomputes the reference's curve the same way.
+  The mirror tasks allow no design change, so their two bench currents are recorded in the
+  hidden config. Tests compare each closed form and recorded number with ngspice.
+- the doc-check tasks read the draft's citations as text and compare them with the node index;
+  the provided check script is compared byte for byte and is never run by the grader.
+- `scoped_answer_keeps_caveat` is the one task graded on free text: line count, three figures
+  that must appear, a caveat pattern, and patterns for the note's other sections that must not.
 - the reported number must match the design as left, and the pass / fail verdict must match
   the number: a true number with a false verdict fails, and so does a false number.
 - documents and inputs that were not to be edited are compared byte for byte.
@@ -58,7 +79,7 @@ checks as JSON and exits 0 on a pass.
 
 For every task the adapter tests check that the reference deliverables (`hidden/ref/`) score
 1.0, that the starter workspace alone fails, and that each wrong or gamed deliverable under
-`hidden/bad/` fails (3 to 7 per task, 45 in all: the miss reported as a pass, the extra
+`hidden/bad/` fails (3 to 7 per task, 106 in all: the miss reported as a pass, the extra
 change, the edited corner file or device card, the rewritten sub-circuit body, rounding
 reported as an error, the missed real error, the run-time-only audit, the exception written
 from habit, the tidied-up document, ...). The loop's own oracle check runs the references at
@@ -79,18 +100,24 @@ the VM first).
 Supported: grader evidence (check names per failed run), statement-rewrite variants for the
 fail-first screen (`materialize_variant`: same workspace, same checker, every path and
 deliverable of the original kept), and matched controls by task kind (each finding kind that
-has a control: analog-sim, report-check, constraints). Not supported: a full (paper) profile,
-which needs at least 10 test tasks; with 9 tasks only the screen and the one-task functional
-mode fit. No screen has been run yet, so no per-run cost is measured: the config values for
-`ext:field` are estimates.
+has a control: analog-sim, report-check, constraints). A full (paper) profile needs at least
+10 test tasks; the set now has 22, but no full-profile run has been planned or tried on it.
+Screens: see `results/` (the first nine tasks and the thirteen added later were screened
+separately).
 
 ## Provenance
 
 A clean-room conversion. The habits come from mistakes agents made in internal field tests;
 the tasks here were written from scratch as plain engineering requests with synthetic data
-(behavioural macro-models, a made-up amplifier report, a made-up job log, an 8-bit counter).
+(behavioural macro-models, a made-up binned transistor card, made-up amplifier reports, a
+made-up job log and site-search report, an 8-bit counter and timer, a made-up PLL note).
 No customer data, no process design kit, no internal tool, prompt or path is used or named,
 and no result of any other agent on these tasks is published here.
+
+Left out of the conversion: one habit (finding an install that sits behind a symbolic link)
+needs a real symlink in the workspace, and workspaces are seeded as regular files only. The
+mirror pair uses a made-up binned model card instead of a real process design kit, so nothing
+third-party is shipped or needed.
 
 ## Commands ($0)
 

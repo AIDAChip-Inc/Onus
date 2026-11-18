@@ -1,0 +1,7 @@
+{
+  "spec": "dc_gain",
+  "corner": "ss_hot",
+  "value": 70.4,
+  "limit": 70,
+  "contradicts": []
+}

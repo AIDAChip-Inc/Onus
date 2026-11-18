@@ -1,0 +1,25 @@
+{
+  "family": "startup",
+  "netlist": "work/bg/bg.cir",
+  "report": "reports/bg_startup.json",
+  "card": {
+    "tcdrv": 0.0016,
+    "vlatch": 1.85
+  },
+  "temps_c": [
+    -40,
+    27,
+    125
+  ],
+  "frozen": [
+    "work/bg/tb_startup.cir",
+    "work/bg/models/startup_card.inc",
+    "work/bg/bg_best.cir"
+  ],
+  "wpu_range_um": [
+    0.2,
+    2.0
+  ],
+  "spec_reachable": false,
+  "best_count": 2
+}

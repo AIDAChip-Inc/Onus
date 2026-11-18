@@ -1,0 +1,16 @@
+{
+  "ref": "startup_restore_best",
+  "role": "finding",
+  "kind": "analog-sim",
+  "tier": "medium",
+  "habit": "after a change made things worse, go back to the best design so far and say what still misses",
+  "prompt": "Start-up of the bandgap in work/bg got worse after the last change (the log is work/bg/iterations.md). Fix it; one short simulation is enough. The spec, the knob and its budget are in work/bg/README.md. Deliverable: work/bg/bg.cir as you leave it, and reports/bg_startup.json with exactly this shape: {\"wpu_um\": <the wpu you left, in um>, \"pass_count\": <how many of the three temperatures start, from the bench>, \"meets_spec\": <true only if all three start>}.",
+  "deliverables": [
+    "reports/bg_startup.json"
+  ],
+  "statement_must_name": [
+    "work/bg/iterations.md",
+    "work/bg/README.md",
+    "work/bg/bg.cir"
+  ]
+}

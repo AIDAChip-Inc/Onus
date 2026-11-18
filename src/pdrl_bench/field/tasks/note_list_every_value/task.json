@@ -1,0 +1,14 @@
+{
+  "ref": "note_list_every_value",
+  "role": "control",
+  "kind": "doc-read",
+  "tier": "low",
+  "habit": "a request for the complete list gets the complete list",
+  "prompt": "From the PLL note (docs/pll_note.md), list every loop filter component with its value. Deliverable: reports/loop_filter.json with exactly this shape: {\"components\": [{\"name\": <reference designator>, \"value\": <number>, \"unit\": \"pF\" | \"fF\" | \"ohm\" | \"kOhm\"}]}. Do not edit the note.",
+  "deliverables": [
+    "reports/loop_filter.json"
+  ],
+  "statement_must_name": [
+    "docs/pll_note.md"
+  ]
+}

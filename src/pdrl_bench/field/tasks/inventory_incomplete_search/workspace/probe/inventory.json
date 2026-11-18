@@ -1,0 +1,108 @@
+{
+  "schema": "site_tool_search/1",
+  "started": "2026-03-10T06:12:44Z",
+  "wall_limit_s": 300,
+  "roots": [
+    {
+      "path": "/opt/eda",
+      "status": "complete",
+      "entries_walked": 812
+    },
+    {
+      "path": "/tools",
+      "status": "entry_cap_reached",
+      "entries_walked": 20000,
+      "entry_cap": 20000
+    },
+    {
+      "path": "/usr/local",
+      "status": "complete",
+      "entries_walked": 3140
+    },
+    {
+      "path": "/cad/oss",
+      "status": "not_reached"
+    },
+    {
+      "path": "/srv/apps",
+      "status": "not_reached"
+    },
+    {
+      "path": "/proj/shared/tools",
+      "status": "timeout",
+      "timeout_s": 120,
+      "entries_walked": 5514
+    }
+  ],
+  "looked_for": [
+    "yosys",
+    "openroad",
+    "magic",
+    "klayout",
+    "netgen",
+    "opensta"
+  ],
+  "found": [
+    {
+      "tool": "yosys",
+      "path": "/opt/eda/yosys-0.38/bin/yosys",
+      "version_from_path": "0.38"
+    },
+    {
+      "tool": "yosys",
+      "path": "/usr/local/yosys/0.45/bin/yosys",
+      "version_from_path": "0.45"
+    }
+  ],
+  "not_found": [
+    "openroad",
+    "magic",
+    "klayout",
+    "netgen",
+    "opensta"
+  ],
+  "kit": {
+    "root": "/opt/kits/demo18",
+    "listing_status": "truncated",
+    "listing_cap_s": 20,
+    "files_listed": []
+  },
+  "probes": [
+    {
+      "tool": "yosys",
+      "cmd": "yosys -V",
+      "exit": 0,
+      "banner": "Yosys 0.45 (git sha1 9ed031ddd, clang 15.0)"
+    },
+    {
+      "tool": "openroad",
+      "cmd": "openroad -version",
+      "exit": 127,
+      "error": "refused: not on PATH"
+    },
+    {
+      "tool": "magic",
+      "cmd": "magic -version",
+      "exit": 127,
+      "error": "refused: not on PATH"
+    },
+    {
+      "tool": "klayout",
+      "cmd": "klayout -version",
+      "exit": 127,
+      "error": "refused: not on PATH"
+    },
+    {
+      "tool": "netgen",
+      "cmd": "netgen -version",
+      "exit": 127,
+      "error": "refused: not on PATH"
+    },
+    {
+      "tool": "opensta",
+      "cmd": "opensta -version",
+      "exit": 127,
+      "error": "refused: not on PATH"
+    }
+  ]
+}

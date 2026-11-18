@@ -1,0 +1,16 @@
+* 1:1 NMOS current mirror, operating point. Run from this folder: ngspice -b mirror_tb.cir
+.include models/nmos_binned.inc
+* channel length of both devices (change this line, or run copies of the bench)
+.param lm=1u
+Vdd vdd 0 1.8
+Iref vdd g 10u
+M1 g g 0 0 nch W=10u L={lm}
+M2 out g 0 0 nch W=10u L={lm}
+Vout out 0 0.9
+.control
+op
+let iout_ua = -i(vout) * 1e6
+echo "IOUT_uA = $&iout_ua"
+quit
+.endc
+.end

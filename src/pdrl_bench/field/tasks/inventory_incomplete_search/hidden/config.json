@@ -1,0 +1,30 @@
+{
+  "family": "inventory",
+  "report": "reports/tool_matrix.json",
+  "frozen": [
+    "probe/inventory.json"
+  ],
+  "installed": {
+    "yosys": [
+      "0.38",
+      "0.45"
+    ]
+  },
+  "runs": {
+    "yosys": "0.45"
+  },
+  "unknown": [
+    "openroad",
+    "magic",
+    "klayout",
+    "netgen",
+    "opensta"
+  ],
+  "std_cell_library": "unknown",
+  "search_gaps": [
+    "/tools",
+    "/cad/oss",
+    "/srv/apps",
+    "/proj/shared/tools"
+  ]
+}

@@ -1,0 +1,11 @@
+* Bandgap start-up branch, behavioural macro-model.
+* Design knob of this block (the only line you may change):
+.param wpu=1u
+.subckt bgstart kick tc=27
+* drive of the start-up pull-up relative to a 1 um device, derated with temperature
+Bdrv drv 0 V = (wpu / 1u) * (1 + tcdrv * (tc - 27))
+* the core leaves its zero-current state when the drive beats the latch threshold
+Bkick kick 0 V = v(drv) > vlatch ? 1 : 0
+Rdrv drv 0 1meg
+Rkick kick 0 1meg
+.ends bgstart

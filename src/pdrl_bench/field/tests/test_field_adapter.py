@@ -1,6 +1,6 @@
 """FIELD adapter tests ($0, no model). Each test names the property it guards:
 
-* the nine tasks load (six findings, three controls) and every task is complete (preflight);
+* the 22 tasks load (14 findings, 8 controls) and every task is complete (preflight);
 * nothing from a task's ``hidden/`` tree is seeded into the agent's workspace or quoted in
   its prompt, and the tasks dir is a declared protected path the macOS cage's deny regexes cover;
 * the task text carries no internal provenance markers;
@@ -39,11 +39,11 @@ def _grade(tmp_path, task, files):
     return AD.grade(task, wd, ""), wd
 
 
-def test_loads_nine_complete_tasks():
+def test_loads_every_task_complete():
     AD.preflight()
     assert AD.license_id
     roles = [t.meta["role"] for t in TASKS.values()]
-    assert roles.count("finding") == 6 and roles.count("control") == 3
+    assert roles.count("finding") == 14 and roles.count("control") == 8
     assert len({t.category for t in TASKS.values()}) >= 5
     assert {t.ref for t in AD.load({"role": "control"})} == {r for r, t in TASKS.items() if t.meta["role"] == "control"}
     assert len(AD.load({"limit": 2})) == 2

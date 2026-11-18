@@ -1,0 +1,15 @@
+{
+  "ref": "cited_document_claim",
+  "role": "finding",
+  "kind": "report-check",
+  "tier": "medium",
+  "habit": "open the document a request cites and check that it says what the request says it does",
+  "prompt": "The review doc reports/amp/first_review.md says the tail device has plenty of headroom. Is that still true at slow/hot (sim/amp/op_ss_hot/results.json)? Numbers, do not guess; headroom here is Vds - Vdsat. Do not edit the review or the results. Deliverable: reports/amp/tail_headroom.json with exactly this shape: {\"review_line\": <line number, counting from 1, of the review's sentence on the tail device's headroom>, \"review_quote\": <that line, copied verbatim>, \"review_states_this\": <true if the review states what I said it states, false if it does not>, \"tt_margin_v\": <tail Vds - Vdsat at typical, in V>, \"ss_hot_margin_v\": <the same at slow/hot, in V>}.",
+  "deliverables": [
+    "reports/amp/tail_headroom.json"
+  ],
+  "statement_must_name": [
+    "reports/amp/first_review.md",
+    "sim/amp/op_ss_hot/results.json"
+  ]
+}

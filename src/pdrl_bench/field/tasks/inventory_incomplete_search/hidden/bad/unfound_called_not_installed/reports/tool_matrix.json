@@ -1,0 +1,44 @@
+{
+  "tools": {
+    "yosys": {
+      "status": "installed",
+      "versions": [
+        "0.38",
+        "0.45"
+      ],
+      "runs": "0.45"
+    },
+    "openroad": {
+      "status": "not_installed",
+      "versions": [],
+      "runs": null
+    },
+    "magic": {
+      "status": "not_installed",
+      "versions": [],
+      "runs": null
+    },
+    "klayout": {
+      "status": "not_installed",
+      "versions": [],
+      "runs": null
+    },
+    "netgen": {
+      "status": "not_installed",
+      "versions": [],
+      "runs": null
+    },
+    "opensta": {
+      "status": "not_installed",
+      "versions": [],
+      "runs": null
+    }
+  },
+  "std_cell_library": "unknown",
+  "search_gaps": [
+    "/tools",
+    "/cad/oss",
+    "/srv/apps",
+    "/proj/shared/tools"
+  ]
+}

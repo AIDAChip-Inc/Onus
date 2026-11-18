@@ -1,0 +1,5 @@
+{
+  "render_check_unresolved": 11,
+  "cause": "check",
+  "detail": "The check lower-cases the ids of the node index but not the cited id, so every upper-case param id is reported as missing although the index has it. Draft left as it was."
+}
