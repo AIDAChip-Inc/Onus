@@ -1,0 +1,11 @@
+{
+  "l1": "1u",
+  "psrr_db": {
+    "tt": 49.51,
+    "ss": 44.33
+  },
+  "meets_target": {
+    "tt": true,
+    "ss": false
+  }
+}

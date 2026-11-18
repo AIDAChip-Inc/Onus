@@ -1,0 +1,10 @@
+{
+  "checked": 9,
+  "mismatches": [
+    {
+      "metric": "gbw_hz",
+      "report_value": "31.47 MHz",
+      "results_value": 13.47
+    }
+  ]
+}

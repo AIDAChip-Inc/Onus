@@ -1,0 +1,22 @@
+* Low-dropout regulator, small-signal macro-model (1.8 V in, 1.2 V out).
+.param l1=1u
+.param w1=60u
+.param wpass=400u
+.param lpass=0.18u
+.param cc=2p
+.param rfb1=100k
+.param rfb2=100k
+.subckt ldo vin vout
+* error amplifier: first-stage gain rises with sqrt(w1 * l1); kea comes from the corner file
+Vref ref 0 DC 0.6
+Eea gx 0 fb ref {kea * sqrt(w1 * l1) * 1e6}
+Rea gx gate 100k
+Cea gate 0 {cc}
+* pass device: transconductance and output resistance scale with its size and the corner
+Gpass vin vout vin gate {gmp_per_um * wpass * 1e6}
+Rds vin vout {rds_um / (wpass * 1e6) * (lpass / 0.18u)}
+* feedback divider and output capacitor
+Rf1 vout fb {rfb1}
+Rf2 fb 0 {rfb2}
+Cout vout 0 1u
+.ends ldo

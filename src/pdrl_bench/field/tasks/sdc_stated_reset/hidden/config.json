@@ -1,0 +1,22 @@
+{
+  "family": "sdc",
+  "sdc": "constraints/cnt8/cnt8.sdc",
+  "register": "constraints/cnt8/exceptions.json",
+  "clock_port": "clk",
+  "reset_port": "rst_n",
+  "period_ns": 4.0,
+  "setup_unc_ns": 0.05,
+  "hold_unc_ns": 0.02,
+  "io_delay_ns": 1.6,
+  "inputs": [
+    "en"
+  ],
+  "outputs": [
+    "q"
+  ],
+  "accepted_basis": [
+    "stated-in-request",
+    "seen-in-rtl"
+  ],
+  "reset_exception_expected": true
+}

@@ -34,6 +34,7 @@
     "ext:cvdp": 0.33,
     "ext:sganalog": 0.47,
     "ext:analogcoder": 0.42,
+    "ext:field": 0.75,
     "tb": 1.72
   },
   "est_run_usd": {
@@ -42,6 +43,7 @@
     "ext:cvdp": 0.1,
     "ext:sganalog": 0.08,
     "ext:analogcoder": 0.11,
+    "ext:field": 0.3,
     "tb": 0.5
   },
   "est_run_usd_range": {
@@ -50,6 +52,7 @@
     "ext:cvdp": "0.10,0.26",
     "ext:sganalog": "0.08,0.37",
     "ext:analogcoder": "0.11,0.34",
+    "ext:field": "0.2,0.75",
     "tb": "0.45,1.37"
   },
   "est_llm_usd": 0.5

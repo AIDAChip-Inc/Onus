@@ -1,0 +1,13 @@
+{
+  "family": "recheck",
+  "report": "reports/amp/recheck.json",
+  "n_values": 9,
+  "tol_rel": 0.002,
+  "frozen": [
+    "reports/amp/tt_check.md",
+    "sim/amp/tt/results.json"
+  ],
+  "mismatches": {
+    "gbw_hz": 13.47
+  }
+}
