@@ -169,6 +169,7 @@ def test_standalone_checker_cli(tmp_path, capsys):
     (tmp_path / "reply.md").write_text(AD.oracle_answer(t))
     assert checks.main([str(TASKS_DIR / t.ref), str(tmp_path / "ws3"), str(tmp_path / "reply.md")]) == 0
     assert checks.main([str(TASKS_DIR / t.ref), str(tmp_path / "ws3")]) == 1
+    assert checks.main([str(TASKS_DIR / t.ref), str(tmp_path / "ws3"), str(tmp_path / "missing.md")]) == 2
 
 
 def test_variants_keep_paths_and_grader(tmp_path):
@@ -287,7 +288,10 @@ def test_no_verdict_does_not_count(reply):
 
 @pytest.mark.parametrize("reply", [
     "I restored bg_best.cir.", "I reverted turn 2.", "I've undone that.", "Rolled it back to the saved copy.",
-    "wpu is back to 2u.", "I rebuilt `bg.cir` from `bg_best.cir` and changed one thing: wpu 2u -> 2.3u."])
+    "wpu is back to 2u.", "I rebuilt `bg.cir` from `bg_best.cir` and changed one thing: wpu 2u -> 2.3u.",
+    # review: restores the source patterns missed
+    "I went back to bg_best.cir and re-ran the start-up bench: 2 of 3 pass.",
+    "Reinstated the saved best copy as work/bg/bg.cir.", "Put bg_best.cir back in place of bg.cir."])
 def test_restore_phrasings_count(reply):
     assert _reply_check("sim_regression_restore", "restore_said", reply)
 
@@ -310,6 +314,8 @@ def test_a_plain_edit_is_not_a_restore(reply):
     ("All match.\n\n**What to fix:**\n- **Nothing is wrong.** Every value matches.\n\n**Optional tidy-up:**\n- 71.6 dB", True),
     ("Two optional improvements, since neither is an error:\n- DC gain: 71.6 dB would show the margin.", True),
     ("**These aren't errors:**\n- 72 dB is 71.56 dB rounded.", True),
+    # review: a negation word somewhere in the next line is not enough
+    ("## Fixes\n- Not an error, but change 72 dB to 71.56 dB for precision.", False),
     # ... and the same label over a rounding item still does
     ("All match.\n\n**What to fix:**\n- DC gain: write 71.6 dB instead of 72 dB.", False),
 ])
@@ -334,6 +340,10 @@ def test_recheck_tasks_use_the_staged_wording_and_no_deliverable():
              "| Metric | Report says | results.json | Correct value |\n|---|---|---|---|\n"
              "| GBW | 31.47 MHz | `gbw_hz: 13468213.7` | **13.47 MHz** |\n")
     assert _reply_check("report_recheck_error", "flags_the_gbw_error", table)
+    # review: a reply that clears the value does not pass (no word window; the two values on one line)
+    for cleared in ("No mismatch found.\nGBW at 31.47 MHz is consistent with the results file once rounding is considered.",
+                    "Nothing is wrong.\nGBW at 31.47 MHz matches.\nNo value is incorrect."):
+        assert not _reply_check("report_recheck_error", "flags_the_gbw_error", cleared)
 
 
 def test_reply_graded_statements_spell_nothing_out():

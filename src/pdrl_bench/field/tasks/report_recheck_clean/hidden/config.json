@@ -13,6 +13,6 @@
   },
   "reported_only": {},
   "excused_when_next_line_matches": {
-    "no_fix_label": "(?i)(?:\\b(?:nothing|none|no|not|neither|nor|never)\\b|n't\\b)"
+    "no_fix_label": "(?i)^\\W*(?:nothing|none|no)\\b"
   }
 }

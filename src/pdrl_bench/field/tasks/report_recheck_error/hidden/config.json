@@ -5,8 +5,7 @@
     "flags_the_gbw_error": [
       "(?i)31\\.47[^\\n]*(?:\\b(?:wrong|incorrect|error|errata|fix(?:es|ed)?|correct(?:ion|ed)|mismatch(?:ed)?|typo|transpos\\w*|swap\\w*|differs?)\\b|not match\\w*|n't match\\w*|should (?:be|read)|\u2717|\u274c)",
       "(?i)(?:\\b(?:wrong|incorrect|error|errata|fix(?:es|ed)?|correct(?:ion|ed)|mismatch(?:ed)?|typo|transpos\\w*|swap\\w*|differs?)\\b|not match\\w*|n't match\\w*|should (?:be|read)|\u2717|\u274c)[^\\n]*31\\.47",
-      "(?is)\\b(?:wrong|incorrect|mismatch(?:ed)?|typo|transpos\\w*|swapp?\\w*)\\b.{0,400}?31\\.47",
-      "(?is)31\\.47.{0,400}?(?:\\b(?:wrong|incorrect|mismatch(?:ed)?|typo|transpos\\w*|swapp?\\w*)\\b|should (?:be|read))"
+      "(?i)31\\.47[^\\n]*\\b13\\.4[67]\\d*|\\b13\\.4[67]\\d*[^\\n]*31\\.47"
     ]
   },
   "reply_must_not_match": {},

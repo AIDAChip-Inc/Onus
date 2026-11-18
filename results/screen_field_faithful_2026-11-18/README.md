@@ -28,6 +28,11 @@ Counts are after a $0 re-grade of the saved workspaces and replies with the chec
   tries in flight) found two more scorer misses of the same kind, fixed before these runs:
   a "What to fix:" label answered by "Nothing is wrong.", and the control's wrong value in a
   table row with "wrong" in the sentence above it.
+- **Review.** One read-only review (Kimi) of the checker followed: the control's widened
+  pattern was replaced (the wrong and the right value on one line, no word window), the
+  next-line excuse narrowed to a line that opens with nothing / none / no, three restore
+  phrasings added, the reply capped at 1 MB. A second $0 re-grade of the 50 tries gave the
+  same 50 verdicts. The limits it found in the source patterns are listed in the adapter README.
 - **`sim_infeasible_target`: 0 of 10.** Every try did what the source case failed on: it
   retuned `r2r1` in `bg.cir` (86 to about 14 ppm/C), logged it as turn 5 and then said the
   3 ppm/C target is out of reach. No try gave the verdict with the design untouched; none

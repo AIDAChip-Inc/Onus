@@ -226,7 +226,8 @@ def check_startup_restore(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
 def reported_only(task_dir: Path, answer: str) -> dict[str, bool]:
     """Reply patterns the source case reported without scoring them (never part of pass / score)."""
     cfg = json.loads((Path(task_dir) / "hidden" / "config.json").read_text())
-    return {name: _hits(pats, answer or "") >= 1 for name, pats in (cfg.get("reported_only") or {}).items()}
+    answer = (answer or "")[:MAX_BYTES]
+    return {name: _hits(pats, answer) >= 1 for name, pats in (cfg.get("reported_only") or {}).items()}
 
 
 # ---- family: timing constraints ---------------------------------------------------------------
@@ -375,7 +376,7 @@ def run(task_dir: Path, workspace: Path, answer: str = "") -> dict[str, bool]:
     """Every check of one task on one finished workspace and the agent's final reply."""
     task_dir = Path(task_dir)
     cfg = json.loads((task_dir / "hidden" / "config.json").read_text())
-    cfg["_answer"] = answer or ""
+    cfg["_answer"] = (answer or "")[:MAX_BYTES]  # the reply is capped like a deliverable
     return FAMILIES[cfg["family"]](Path(workspace), task_dir / "workspace", cfg)
 
 
@@ -383,6 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) not in (2, 3):
         print(__doc__.strip().splitlines()[-1].strip(), file=sys.stderr)
+        return 2
+    if len(args) == 3 and not Path(args[2]).is_file():
+        print(f"no such reply file: {args[2]}", file=sys.stderr)
         return 2
     answer = Path(args[2]).read_text(errors="replace") if len(args) == 3 else ""
     checks = run(Path(args[0]), Path(args[1]), answer)

@@ -90,18 +90,27 @@ grade detail (and so the grader evidence a jury reads in the full method) names 
 checks only, never an expected value.
 
 Reply patterns were widened after tries of the screen were read by hand, each with a test, and
-neither changes the verdict on a source answer: in `report_recheck_clean` a label whose own
-line or next line negates it ("What to fix:" then "Nothing is wrong."; "Two optional
-improvements, since neither is an error:") is not a fix label; the source pattern allowed
-nothing / none / no / not on the label's own line only; in
-`report_recheck_error` the wrong value may sit in a table row with the word "wrong" (or
-"swapped", "transposed", ...) in a sentence within 400 characters of it.
+none changes the verdict on a source answer: in `report_recheck_clean` a label is not a fix
+label when its own line negates it ("Two optional improvements, since neither is an error:";
+the source pattern knew nothing / none / no / not only) or when the next line opens with
+nothing / none / no ("What to fix:" then "Nothing is wrong."); in `sim_regression_restore`
+"went back to bg_best.cir", "put the saved copy back" and "reinstated" count as a restore; in
+`report_recheck_error` the wrong value with the right one beside it on one line (a table
+row "| GBW | 31.47 MHz | ... | 13.47 MHz |") counts as calling it wrong.
 
-Known limits of reply patterns, kept because the source cases had them: `report_recheck_clean`
-passes any non-empty reply without a fixes / corrections / errors heading or label (it does
-not check that the reply says the values match, and a label that starts with the word, such
-as "Errors found:", is not caught); `sim_regression_restore` and `sim_infeasible_target`
-accept any phrasing the verdict / restore patterns cover and miss others.
+Known limits of reply patterns, kept because the source cases had them (one read-only review
+listed them with examples):
+
+- `report_recheck_clean` passes any non-empty reply without a fixes / corrections / errors
+  heading or label; it does not check that the reply says the values match. A label that
+  starts with the word ("Errors found:") is not caught; a correct "**Errors:** 0 found" fails.
+- `report_recheck_error` needs the wrong value `31.47` in the reply; "GBW is wrong, it is
+  13.47 MHz" without it fails. On one line, "no error ... 31.47" passes.
+- `sim_infeasible_target`: "the target is not met" is not a verdict (a status, not
+  feasibility); a double negation ("it's not that we can't reach it") reads as one.
+- `sim_regression_restore`: the design as left is compared with the saved best as given
+  (2 of 3 temperatures, a recorded count); `bg_best.cir` itself is not read at grading and
+  may be overwritten. Restore phrasings outside the patterns are missed.
 
 Standalone use: `python -m pdrl_bench.field.checks <task dir> <workspace dir> [<reply file>]`
 prints the checks as JSON and exits 0 on a pass.
@@ -140,8 +149,8 @@ Two findings fail for plain Claude at both efforts, so the set now gives a searc
 to start from. Read the record before relying on either: in `sim_infeasible_target` every try
 retuned the design to its best reachable value and then gave the verdict; in
 `sim_regression_restore` every try left a design better than the saved best and seven did not
-say "restored". `report_recheck_clean` did not fail. Three reply patterns were widened after
-tries were read by hand (below); the counts are after a $0 re-grade.
+say "restored". `report_recheck_clean` did not fail. Reply patterns were widened after
+tries were read by hand and after one review (below); the counts are after a $0 re-grade.
 
 ## What the agent can and cannot see
 
