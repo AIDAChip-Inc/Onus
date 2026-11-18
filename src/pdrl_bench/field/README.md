@@ -105,8 +105,12 @@ has a control: analog-sim, report-check, constraints, doc-check, doc-read). A fu
 profile needs at least 10 test tasks; the set now has 22, but no full-profile run has been
 planned or tried on it. The first screen (2026-11-18, plain Claude, Opus 5.5, k = 5) passed 45
 of 45 tries on the first nine tasks at a mean $0.054 a try (max $0.128), so those nine give no
-failure to search from ([record](../../../results/screen_field_2026-11-18/README.md)); the
-`ext:field` values in `screen_claude.json` are still the earlier estimates.
+failure to search from ([record](../../../results/screen_field_2026-11-18/README.md)). The
+thirteen tasks added later were screened the same way: 65 of 65 tries pass at a mean $0.05 a
+try (max $0.12), after a $0 re-grade that corrected two checker rules which had failed five
+correct answers ([record](../../../results/screen_field_more_2026-11-18/README.md)). So the
+whole set is saturated for plain Claude at this model and effort. The `ext:field` values in
+`screen_claude.json` are still the earlier estimates.
 
 ## Provenance
 
