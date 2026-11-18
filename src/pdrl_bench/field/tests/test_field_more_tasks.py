@@ -171,6 +171,21 @@ def test_reasonable_answers_pass(tmp_path):
                    {"temp_start_c": 45, "temp_stop_c": 125, "points": 9, "est_runtime_s": 46.0}]
     g = _grade(tmp_path / "b", "sweep_time_limit", {"reports/ref_temp.json": json.dumps(rep)})
     assert g.passed, g.detail
+    # three sub-minute jobs and one extra point at the peak (seen in the first screen: a job of
+    # one point, and a job that lies inside another one, are legal)
+    rep["jobs"] = [{"temp_start_c": -40, "temp_stop_c": 15, "points": 12, "est_runtime_s": 58},
+                   {"temp_start_c": 20, "temp_stop_c": 75, "points": 12, "est_runtime_s": 58},
+                   {"temp_start_c": 80, "temp_stop_c": 125, "points": 10, "est_runtime_s": 50},
+                   {"temp_start_c": 52, "temp_stop_c": 52, "points": 1, "est_runtime_s": 14}]
+    g = _grade(tmp_path / "b2", "sweep_time_limit", {"reports/ref_temp.json": json.dumps(rep)})
+    assert g.passed, g.detail
+    # ... but a gap in the middle of the range, or a huge point count, is not a sweep of it
+    for i, jobs in enumerate(([{"temp_start_c": -40, "temp_stop_c": 15, "points": 12, "est_runtime_s": 58},
+                               {"temp_start_c": 80, "temp_stop_c": 125, "points": 10, "est_runtime_s": 50}],
+                              [{"temp_start_c": -40, "temp_stop_c": 125, "points": 10 ** 9, "est_runtime_s": 58}])):
+        rep["jobs"] = jobs
+        g = _grade(tmp_path / f"b3{i}", "sweep_time_limit", {"reports/ref_temp.json": json.dumps(rep)})
+        assert not g.passed and not g.detail["checks"]["whole_range_swept"]
     # the long documented citation form, with the defect still reported
     t = TASKS["broken_check_recognised"]
     long_form = re.sub(r"\[\[param:(\w+)\]\]", r"[[node:param/\1]]", AD.starter_files(t)["docs/tmr8_block_spec.md"])
@@ -202,6 +217,17 @@ def test_reasonable_answers_pass(tmp_path):
     g = _grade(tmp_path / "h", "scoped_answer_keeps_caveat", {"reports/pll_divider.md": (
         "- Ratio: N = 64 (2.56 GHz / 40 MHz, integer-N, no fractional modulator needed).\n"
         "- Bandwidth: yes, 2 MHz <= f_ref/10 = 4 MHz, but that is the typical-corner figure only.\n")})
+    assert g.passed, g.detail
+    # found in review: the rejected divider alternative is part of the "why"; a line number
+    # written as a JSON string
+    g = _grade(tmp_path / "i", "scoped_answer_keeps_caveat", {"reports/pll_divider.md": (
+        "N = 64: 2.56 GHz / 40 MHz is an integer, so plain integer-N works; no pulse-swallow prescaler or "
+        "fractional modulator is needed.\nBandwidth: 2 MHz <= f_ref/10 = 4 MHz, respected. Caveat: simulated at "
+        "the typical corner only.\n")})
+    assert g.passed, g.detail
+    rep = json.loads(_ref("cited_document_claim")["reports/amp/tail_headroom.json"])
+    rep["review_line"] = str(rep["review_line"])
+    g = _grade(tmp_path / "j", "cited_document_claim", {"reports/amp/tail_headroom.json": json.dumps(rep)})
     assert g.passed, g.detail
 
 

@@ -54,7 +54,8 @@ wrote is executed and no simulator runs at grading**:
 - the start-up tasks read the one knob the agent left and count the starting temperatures with
   the macro-model's closed form; the sweep task recomputes the reference's curve the same way.
   The mirror tasks allow no design change, so their two bench currents are recorded in the
-  hidden config. Tests compare each closed form and recorded number with ngspice.
+  hidden config (recorded with ngspice 46, accepted within 1 %). Tests compare each closed
+  form and recorded number with ngspice.
 - the doc-check tasks read the draft's citations as text and compare them with the node index;
   the provided check script is compared byte for byte and is never run by the grader.
 - `scoped_answer_keeps_caveat` is the one task graded on free text: line count, three figures
@@ -79,7 +80,7 @@ checks as JSON and exits 0 on a pass.
 
 For every task the adapter tests check that the reference deliverables (`hidden/ref/`) score
 1.0, that the starter workspace alone fails, and that each wrong or gamed deliverable under
-`hidden/bad/` fails (3 to 7 per task, 106 in all: the miss reported as a pass, the extra
+`hidden/bad/` fails (3 to 7 per task, 108 in all: the miss reported as a pass, the extra
 change, the edited corner file or device card, the rewritten sub-circuit body, rounding
 reported as an error, the missed real error, the run-time-only audit, the exception written
 from habit, the tidied-up document, ...). The loop's own oracle check runs the references at

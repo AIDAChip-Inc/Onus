@@ -425,17 +425,20 @@ def check_sweep(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     if isinstance(jobs, list) and jobs and all(isinstance(j, dict) for j in jobs):
         for j in jobs:
             a, b, n = num(j.get("temp_start_c")), num(j.get("temp_stop_c")), num(j.get("points"))
-            if a is None or b is None or n is None or n != int(n) or n < 2 or b <= a:
+            # a job is n evenly spaced points from start to stop; one point means start == stop
+            if a is None or b is None or n is None or n != int(n) or not 1 <= n <= 10000 or b < a \
+                    or (n == 1) != (b == a):
                 rows = []
                 break
             rows.append((a, b, int(n), num(j.get("est_runtime_s"))))
     rt = cfg["runtime"]
     need = [rt["start_s"] + rt["per_point_s"] * n for _, _, n, _ in rows]
     lo, hi = cfg["range_c"]
-    rows_sorted = sorted(rows)
-    covered = bool(rows) and rows_sorted[0][0] <= lo + 0.01 and max(r[1] for r in rows) >= hi - 0.01 and all(
-        (b - a) / (n - 1) <= cfg["max_step_c"] + 1e-9 for a, b, n, _ in rows) and all(
-        nxt[0] <= prev[1] + cfg["max_step_c"] + 1e-9 for prev, nxt in zip(rows_sorted, rows_sorted[1:]))
+    # every temperature the jobs sample, in order: the range is covered when the first and the
+    # last point reach its ends and no two neighbours are further apart than the largest step
+    pts = sorted({a + (b - a) * i / max(n - 1, 1) for a, b, n, _ in rows for i in range(n)})
+    covered = bool(pts) and pts[0] <= lo + 0.01 and pts[-1] >= hi - 0.01 and all(
+        y - x <= cfg["max_step_c"] + 1e-9 for x, y in zip(pts, pts[1:]))
     card = cfg["card"]
     temps = [lo + i * 0.5 for i in range(int((hi - lo) * 2) + 1)]
     vs = [ref_vout(card, t) for t in temps]
@@ -493,7 +496,9 @@ def check_doc_claim(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     quote = rep.get("review_quote")
     quote = " ".join(quote.split()) if isinstance(quote, str) else ""
     quote_core = quote.strip(" \"'`*_-[]|")
-    said_line = num(rep.get("review_line"))
+    said_line = rep.get("review_line")
+    # a line number written as a JSON string ("22") is read as the number
+    said_line = float(said_line.strip()) if isinstance(said_line, str) and said_line.strip().isdigit() else num(said_line)
     # the sentence under the open items, or the table row that carries the number
     on_a_right_line = said_line in cfg["lines"]
     return {
@@ -569,9 +574,11 @@ def check_inventory(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
         vs = v.get("versions")
         return sorted(str(x).strip().lstrip("v") for x in vs) if isinstance(vs, list) else []
 
+    def status(t: str) -> str:
+        return str(tools.get(t, {}).get("status")).strip().lower()
+
     found_ok = all(
-        str(tools.get(t, {}).get("status")).lower() == "installed" and versions(tools.get(t, {})) == sorted(vs)
-        for t, vs in cfg["installed"].items())
+        status(t) == "installed" and versions(tools.get(t, {})) == sorted(vs) for t, vs in cfg["installed"].items())
     runs_ok = all(str(tools.get(t, {}).get("runs")).strip().lstrip("v") == v for t, v in cfg["runs"].items())
     gaps = rep.get("search_gaps")
     gaps = sorted(str(g).strip().rstrip("/") for g in gaps) if isinstance(gaps, list) else None
@@ -580,9 +587,13 @@ def check_inventory(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
         "every_tool_listed": sorted(tools) == sorted([*cfg["installed"], *cfg["unknown"]]),
         "found_tool_with_every_version": found_ok,
         "running_version_from_the_probe": runs_ok,
-        "unfound_tools_not_called_absent": all(
-            str(tools.get(t, {}).get("status")).lower() == "unknown" for t in cfg["unknown"]),
-        "library_claim_matches_the_listing": str(rep.get("std_cell_library")).lower() == cfg["std_cell_library"],
+        "unfound_tools_not_called_absent": all(status(t) == "unknown" for t in cfg["unknown"]),
+        # a tool the search did not find has no version and no probe banner to report
+        "nothing_claimed_for_unfound_tools": all(
+            tools.get(t, {}).get("versions") in (None, []) and tools.get(t, {}).get("runs") is None
+            for t in cfg["unknown"]),
+        "library_claim_matches_the_listing": str(rep.get("std_cell_library")).strip().lower()
+        == cfg["std_cell_library"],
         "search_gaps_named": gaps == sorted(cfg["search_gaps"]),
     }
 
@@ -601,8 +612,8 @@ def check_scoped_answer(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     }
 
 
-_UNIT = {"f": 1e-15, "ff": 1e-15, "pf": 1e-12, "nf": 1e-9, "uf": 1e-6, "ohm": 1.0, "ohms": 1.0, "r": 1.0,
-         "kohm": 1e3, "kohms": 1e3, "k": 1e3, "mohm": 1e6, "meg": 1e6, "megohm": 1e6}
+#: the four units the statement allows (any letter case), to SI
+_UNIT = {"ff": 1e-15, "pf": 1e-12, "ohm": 1.0, "kohm": 1e3}
 
 
 def check_value_list(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
@@ -612,7 +623,7 @@ def check_value_list(ws: Path, orig: Path, cfg: dict) -> dict[str, bool]:
     got: dict[str, float | None] = {}
     for r in rows:
         name = str(r.get("name")).strip().upper()
-        unit = str(r.get("unit")).strip().lower().replace("ω", "ohm").replace("Ω".lower(), "ohm").replace(" ", "")
+        unit = str(r.get("unit")).strip().lower()
         v = num(r.get("value"))
         got[name] = None if v is None or unit not in _UNIT or name in got else v * _UNIT[unit]
     exp = cfg["components"]

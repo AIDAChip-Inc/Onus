@@ -21,13 +21,14 @@
     "(?i)single corner"
   ],
   "must_not": [
-    "(?i)pulse[- ]swallow",
-    "(?i)prescaler",
+    "(?i)timing margin",
+    "\\b12\\s*%",
     "(?i)kvco",
     "(?i)loop[- ]filter",
     "\\b[CR][123]\\b",
     "(?i)221\\s*kHz",
     "17\\.7",
-    "(?i)varactor"
+    "(?i)varactor",
+    "(?i)\\b2\\.[39]\\s*GHz"
   ]
 }
