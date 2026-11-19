@@ -48,17 +48,20 @@ def sign_flip_test(
     The runs of a task are paired by index (the same rep of both arms; infra.pair_runs keeps
     them aligned). Under the null (the arm labels are exchangeable within each pair) every
     pair's difference is equally likely to have either sign. ``p_gain`` = P(T* >= T),
-    ``p_loss`` = P(T* <= T), one-sided each."""
+    ``p_loss`` = P(T* <= T), one-sided each.
+
+    Outcomes are pass bits (0 / 1) in the loop; a score in [0, 1] per run (a judge-panel mean,
+    ``pdrl_analysis``) is tested the same way, and pass bits give the numbers they always did."""
     tasks = [t for t, (a, b) in sorted(pairs.items()) if a and b]
-    terms: list[tuple[float, int]] = []
+    terms: list[tuple[float, float]] = []
     n_pairs = 0
     for t in tasks:
         a, b = pairs[t]
         m = min(len(a), len(b))
         n_pairs += m
         for i in range(m):
-            d = int(b[i]) - int(a[i])
-            if d:
+            d = b[i] - a[i]
+            if abs(d) > EPS:
                 terms.append((1.0 / (len(tasks) * m), d))
     obs = sum(w * d for w, d in terms)
     out = {

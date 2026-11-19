@@ -22,6 +22,7 @@ pre-registration is not in this repository and is not covered.
 git clone https://github.com/AIDAChip-Inc/PD-RL && cd PD-RL
 uv sync --group dev
 uv run pytest -q                                     # includes tests/test_published_analogcoder.py
+bash scripts/reproduce.sh check                      # every published record, this one included
 uv run python -m pdrl_loop rebuild-results --published results/analogcoder_2026-11-11
 uv run python -m pdrl_loop prereg-check --config paper_analogcoder_claude --repo .
 uv run python -m pdrl_loop run --adapter ext:analogcoder --config paper_analogcoder_claude \

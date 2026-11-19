@@ -32,6 +32,9 @@ Docker VM and runner, pin `src/pdrl_loop/swe_pin.json`). `--machine TYPE` (or
 `ext:field` (8 in-repo working-habit tasks) are not wired into this entry script or the fleet:
 run them with `scripts/run_env.sh` (the [rtlv](../src/pdrl_bench/rtlv/README.md) and
 [field](../src/pdrl_bench/field/README.md) READMEs have the commands and the macOS cage notes).
+**Not verified:** the Linux cage has never been exercised for `ext:rtlv` or `ext:field` (their
+screens ran on macOS); run `python -m pdrl_loop cage-check --adapter ext:rtlv` (or `ext:field`)
+on the VM before a paid run of them there.
 
 A paid kind is refused without `--cap USD` (no default cap exists) and without `--yes-spend`.
 The paid path is: `net_fw` -> `create_vm` (with a dead-man limit of 6 h smoke, 12 h screen,
@@ -55,6 +58,8 @@ instances of repositories whose permissive licence is recorded in `swe_pin.json`
 
 | Check | Command |
 |---|---|
+| Every published number regenerated from its saved records and compared; prereg hashes; every config's plan; local oracle checks | `bash scripts/reproduce.sh check` |
+| Every experiment with its config, prereg hash, expected spend, cap, $0 or paid | `bash scripts/reproduce.sh list` |
 | Unit and integration tests, incl. every config's dry run and the published result | `uv run pytest -q` |
 | Offline self-checks of the loop | `uv run python -m pdrl_loop selftest` |
 | A published result re-derived from its per-run table | `uv run python -m pdrl_loop rebuild-results --published results/analogcoder_2026-11-11` |
@@ -248,6 +253,30 @@ wall time only:
   `rebuild-results --published results/<name>` re-derives every number from the table.
 - **Across runs:** `python -m pdrl_loop summarize --runs $PDRL_STORE --out FILE.md`.
 - **Live tracker:** `PDRL_TRACKER_OUT=<file.json>` with `follow_run.sh`.
+
+## Reproducing each published record
+
+`bash scripts/reproduce.sh check` runs every "$0 regeneration" below and exits 1 on a mismatch.
+"From scratch" re-runs the agent: it is paid, its numbers will differ run to run, and it needs
+the prerequisites of the [reproduce guide](reproduce/analogcoder_2026-11-11.md), sections 1-2.
+
+| Record | $0 regeneration (what is recomputed) | From scratch | Spend / cap | Config; pre-registration |
+|---|---|---|---|---|
+| [`results/analogcoder_2026-11-11`](../results/analogcoder_2026-11-11/README.md) | `--only analogcoder`: final, breakdown, both A/B decisions and spend from `runs.csv` + `model_calls.csv` (39 checks), and the headline quoted in the docs | `bash scripts/run_experiment.sh analogcoder paper --cap 120 --yes-spend` | $50.32 measured / cap 120 | `paper_analogcoder_claude`; `prereg/analogcoder_2026-11-10.md`, sha256 `42a148b822b3c51da537e86a64bbe6fb5bbf612c8874672849e8365ce749c489` |
+| [`results/screen_cvdp_sganalog_2026-11-11`](../results/screen_cvdp_sganalog_2026-11-11/README.md) | `--only screen_cvdp_sganalog`: `summary.json` and the README table from the two per-try tables | `bash scripts/run_experiment.sh cvdp screen --cap 30 --yes-spend`; `bash scripts/run_experiment.sh sganalog screen --cap 45 --yes-spend` | $6.07 / cap 30; $13.36 / cap 45 | `screen_claude`; none (a screen makes no claim) |
+| [`results/screen_rtlv_2026-11-18`](../results/screen_rtlv_2026-11-18/README.md) | `--only screen_rtlv`: the README table from `rtlv_tries.csv` | `bash scripts/run_env.sh run --adapter ext:rtlv --config screen_claude --screen-k 5 --cap-usd 19` (local; keys through `PDRL_KEYS_CMD` or `--keys-from-env`) | $7.07 / cap 19 (the published run used 9 and was resumed once) | `screen_claude`; none |
+| [`results/screen_field_2026-11-18`](../results/screen_field_2026-11-18/README.md) (superseded) | `--only screen_field`: the README table from `field_tries.csv` | not reproducible as run: six of its nine tasks were redone or removed (commit `f7663de` has them) | $2.45 / cap 45 | `screen_claude`; none |
+| [`results/screen_field_faithful_2026-11-18`](../results/screen_field_faithful_2026-11-18/README.md) | `--only screen_field_faithful`: the README table, spend and re-grade count from `field_faithful_tries.csv` | `bash scripts/run_env.sh run --adapter ext:field --config screen_claude --screen-k 5 --parallel 2 --effort high --task-pool <the five tasks> --cap-usd 13`, again with `--effort medium` | $3.54 for the two runs / cap 13 each | `screen_claude`; none |
+| [`results/oracle_2026-11-11`](../results/oracle_2026-11-11/README.md) | `--only oracle_records`: the README counts from the five records | `bash scripts/run_experiment.sh <benchmark> verify` | $0 model; VM time | none |
+| [`results/oracle_2026-11-13`](../results/oracle_2026-11-13/README.md) | `--only oracle_records`: counts, pin and screen-pool coverage | `bash scripts/run_experiment.sh swebench verify --task-list src/pdrl_loop/configs/swe_pool_screen.txt` | $0 model; VM time | none |
+
+Limits of the $0 path, stated once: the per-try verdicts of the RTLV and FIELD screens are
+published, the graded workspaces and replies are not, so their $0 re-grades cannot be repeated
+from this repository; the EDA and SWE-bench oracle records need the pinned clones and graders
+(a VM); the reference solutions of the in-repo RTLV and FIELD tasks are graded locally by
+`--only local_oracles` (RTLV needs `iverilog`). Smokes, full runs and the two functional checks
+have no published record: `reproduce.sh list` gives their commands, caps and prereg hashes, and
+`check` dry-runs each plan.
 
 ## Rules that hold for every experiment
 

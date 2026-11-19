@@ -5,7 +5,12 @@ Placeholder: contribution terms will be set when the repository is licensed and 
 For now (internal):
 
 - Branch from `main` and open a PR.
-- Before a PR: `uv run ruff check .` and `uv run pytest -q` (both run in CI, $0, offline).
+- Set up: install [`uv`](https://docs.astral.sh/uv/), then `uv sync --group dev` in the clone.
+- Before a PR: `uv run ruff check .`, `uv run pytest -q` and `bash scripts/reproduce.sh check`
+  (all three run in CI, $0, offline).
+- A new directory under `results/` needs a regeneration check in `scripts/reproduce.py`
+  (`RECORD_CHECKS`) and a line in the README table; a new config needs a plan entry
+  (`PLAN_MATRIX`). `reproduce.sh check` and the tests fail until both exist.
 - No model calls, VMs or paid runs in tests or CI. Paid runs go through the cost guard with an
   explicit `--cap-usd`, and only with an approved budget.
 - Never commit run data (run dirs, transcripts, `index.jsonl`), keys, `.env` files, fleet state
