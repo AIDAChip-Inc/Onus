@@ -32,3 +32,23 @@ jobs:
         run: uv run ruff check .
       - name: Pytest
         run: uv run pytest -q
+
+  reproduce:
+    # Every published number regenerated from its saved records and compared, the pinned
+    # pre-registration hashes, every config's $0 plan, and the oracle check of the in-repo
+    # task sets (iverilog for ext:rtlv). No model call, no key, no VM.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv sync --group dev --locked
+      - name: Icarus Verilog (the ext:rtlv oracle check; without it that step is a SKIP)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq iverilog
+      - name: Reproduce check
+        run: bash scripts/reproduce.sh check
+      - name: Experiment list
+        run: bash scripts/reproduce.sh list

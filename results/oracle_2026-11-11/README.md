@@ -17,3 +17,8 @@ Use them for `--dry-run --oracle-run <file>` from a checkout with no clone (ever
 `docs/experiments.md` dry-runs this way, see `tests/test_experiments.py`). A paid run uses
 the oracle file its own VM produced (`fleet/verify_eda.sh`); compare it with these.
 Terminal-Bench has no oracle file: the loop runs the harbor oracle agent itself on the VM.
+
+`bash scripts/reproduce.sh check --only oracle_records` checks the table above against the five
+files. Producing the files again needs the pinned clones and graders on a VM ($0 model, VM
+time): `bash scripts/run_experiment.sh <benchmark> verify`. The SWE-bench Verified record is in
+[`../oracle_2026-11-13/`](../oracle_2026-11-13/README.md).

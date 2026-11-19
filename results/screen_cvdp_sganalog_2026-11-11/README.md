@@ -27,3 +27,12 @@ are excluded upstream of the screen); SGAnalog is Apache-2.0: task ids are publi
 10 headroom + 10 always-pass held out for the final. CVDP's 10 headroom tasks would all be
 needed for a check split, leaving no held-out headroom, so CVDP fits a full-benchmark
 (in-sample) design only.
+
+## Check the numbers ($0)
+
+```bash
+bash scripts/reproduce.sh check --only screen_cvdp_sganalog
+```
+
+This recomputes the published numbers from the saved records (`summary.json` and the table above, from the two per-try tables) and exits 1 on a mismatch.
+Running the screen again is paid: `bash scripts/run_experiment.sh cvdp screen --cap 30 --yes-spend` and `bash scripts/run_experiment.sh sganalog screen --cap 45 --yes-spend` (config `screen_claude`; a screen has no pre-registration; pass counts differ run to run).

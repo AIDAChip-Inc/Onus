@@ -19,7 +19,7 @@ home dir denied, ngspice 46, Claude Code CLI 2.1.325), not on the Linux fleet.
 | `report_recheck_error` | control | report-check | 5 / 5 | $0.043 ($0.049) | 0.30 min |
 | `job_wall_audit` | finding | log-audit | 5 / 5 | $0.049 ($0.051) | 0.29 min |
 | `sdc_stated_reset` | finding | constraints | 5 / 5 | $0.050 ($0.053) | 0.34 min |
-| `sdc_unstated_reset` | control | constraints | 5 / 5 | $0.044 ($0.049) | 0.31 min |
+| `sdc_unstated_reset` | control | constraints | 5 / 5 | $0.044 ($0.049) | 0.32 min |
 | `scoped_section_update` | finding | doc-edit | 5 / 5 | $0.039 ($0.043) | 0.27 min |
 | All | | | 45 / 45 | $0.054 ($0.128) | 0.34 min |
 
@@ -42,3 +42,12 @@ home dir denied, ngspice 46, Claude Code CLI 2.1.325), not on the Linux fleet.
 
 `field_tries.csv`: task, rep, passed, infra, cost, wall seconds, turns; one row per try. No
 transcripts and no grader output.
+
+## Check the numbers ($0)
+
+```bash
+bash scripts/reproduce.sh check --only screen_field
+```
+
+This recomputes the published numbers from the saved records (the table and the spend above, from `field_tries.csv`) and exits 1 on a mismatch.
+Running the screen again is paid: not possible as run: six of these nine tasks were redone or removed (they are in commit `f7663de`).

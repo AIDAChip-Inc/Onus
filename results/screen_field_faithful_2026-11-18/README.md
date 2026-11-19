@@ -54,3 +54,12 @@ Counts are after a $0 re-grade of the saved workspaces and replies with the chec
 `field_faithful_tries.csv`: effort, task, rep, passed (after the re-grade), passed in the run,
 infra, cost, wall seconds, turns, failed checks; one row per try. No transcripts and no
 grader output.
+
+## Check the numbers ($0)
+
+```bash
+bash scripts/reproduce.sh check --only screen_field_faithful
+```
+
+This recomputes the published numbers from the saved records (the table, the spend and the number of re-graded verdicts above, from `field_faithful_tries.csv`) and exits 1 on a mismatch.
+Running the screen again is paid: `bash scripts/run_env.sh run --adapter ext:field --config screen_claude --screen-k 5 --parallel 2 --effort high --task-pool <the five tasks> --cap-usd 13` with model keys, and again with `--effort medium`; $3.54 for the two as measured. The $0 re-grade cannot be repeated from this repository: the saved workspaces and replies are not published.

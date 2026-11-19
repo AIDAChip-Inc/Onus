@@ -37,3 +37,12 @@ fleet.
 
 `rtlv_tries.csv`: task, rep, passed, infra, cost, wall seconds, turns; one row per try. No
 transcripts and no grader output.
+
+## Check the numbers ($0)
+
+```bash
+bash scripts/reproduce.sh check --only screen_rtlv
+```
+
+This recomputes the published numbers from the saved records (the table and the spend above, from `rtlv_tries.csv`) and exits 1 on a mismatch.
+Running the screen again is paid: `bash scripts/run_env.sh run --adapter ext:rtlv --config screen_claude --screen-k 5 --cap-usd 19` with model keys (`PDRL_KEYS_CMD` or `--keys-from-env`); $7.07 as measured. The $0 re-grade of the 20 workspaces cannot be repeated from this repository: the workspaces are not published.

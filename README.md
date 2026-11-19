@@ -112,8 +112,10 @@ The protocol in detail: [`docs/protocol.md`](docs/protocol.md).
 | `fleet/` | local-side GCE fleet scripts; `fleet/remote/` runs on the VMs |
 | `scripts/run_experiment.sh` | one entry point per benchmark and experiment kind (plan, verify, screen, smoke, full, paper; [catalogue](docs/experiments.md)) |
 | `scripts/run_env.sh` | local launcher (EDA env + driver python) |
+| `scripts/reproduce.sh` | `check`: every published number regenerated at $0 and compared; `list`: every experiment with config, prereg hash, cost ([below](#reproduce-the-published-results)) |
+| `src/pdrl_analysis/` | field-study analysis tooling: paired readings, accept rule with controls, false-win simulator; synthetic example only ([README](src/pdrl_analysis/README.md)) |
 | `docs/` | protocol, [experiment catalogue](docs/experiments.md), results summaries, [reproduction guides](docs/reproduce/analogcoder_2026-11-11.md) |
-| `results/` | published artifacts: the AnalogCoder paper run, the CVDP / SGAnalog screens, the $0 oracle records |
+| `results/` | published artifacts: the AnalogCoder paper run, the CVDP / SGAnalog, RTLV and FIELD screens, the $0 oracle records |
 | `tests/` | pytest suite ($0, offline) |
 
 Data, state and secrets never enter the repo (`.gitignore` blocks them in case one is pointed
@@ -145,12 +147,52 @@ bash scripts/run_experiment.sh sganalog screen --cap 45 --yes-spend           # 
 
 ## Run the tests ($0, offline)
 
+Needs [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer (uv fetches one). `iverilog`
+and `ngspice` are optional: the tests that grade with them skip when they are missing.
+
 ```bash
+git clone https://github.com/AIDAChip-Inc/PD-RL && cd PD-RL
 uv sync --group dev
 uv run pytest -q                  # tests/ + the vendored adapters' tests (these skip without clones)
 uv run python -m pdrl_loop selftest
 uv run ruff check .
+bash scripts/reproduce.sh check   # every published number, regenerated and compared (below)
 ```
+
+## Reproduce the published results
+
+One entry point, $0 (no model call, no VM, no key):
+
+```bash
+bash scripts/reproduce.sh check   # regenerate every published number and compare; exit 1 on a mismatch
+bash scripts/reproduce.sh list    # every experiment: config, pre-registration hash, spend, cap, $0 or paid
+```
+
+`check` rebuilds each number below from the saved per-run records and compares it with the
+published files, verifies every pinned pre-registration hash, dry-runs the plan of every
+shipped config, and grades the reference solutions of the in-repo task sets. A step whose tool
+is missing (for example `iverilog`) is reported as SKIP with the reason, never as a pass. CI
+runs it on every pull request (job `reproduce`).
+
+The paper's table and figure numbers are not fixed yet, so results are named by content:
+
+| Result | $0 regeneration | Published record | Run it again from scratch (paid) |
+|---|---|---|---|
+| AnalogCoder paper run: final H0 vs H-PD, per-group breakdown, both A/B decisions, spend | `reproduce.sh check --only analogcoder` | [`results/analogcoder_2026-11-11/`](results/analogcoder_2026-11-11/README.md) | `run_experiment.sh analogcoder paper --cap 120 --yes-spend`; spent $50.32; config `paper_analogcoder_claude`; prereg sha256 `42a148b8...c489` ([guide](docs/reproduce/analogcoder_2026-11-11.md)) |
+| CVDP and SGAnalog H0 screens: pass counts, task groups, headroom, cost | `reproduce.sh check --only screen_cvdp_sganalog` | [`results/screen_cvdp_sganalog_2026-11-11/`](results/screen_cvdp_sganalog_2026-11-11/README.md) | `run_experiment.sh cvdp screen --cap 30 --yes-spend` ($6.07), `... sganalog screen --cap 45 --yes-spend` ($13.36); config `screen_claude`; a screen has no pre-registration |
+| RTLV H0 screen (4 in-repo tasks) | `reproduce.sh check --only screen_rtlv` | [`results/screen_rtlv_2026-11-18/`](results/screen_rtlv_2026-11-18/README.md) | local, [adapter README](src/pdrl_bench/rtlv/README.md); spent $7.07, cap 19; config `screen_claude` |
+| FIELD H0 screens (in-repo tasks; first screen superseded) | `reproduce.sh check --only screen_field --only screen_field_faithful` | [`results/screen_field_faithful_2026-11-18/`](results/screen_field_faithful_2026-11-18/README.md), [`results/screen_field_2026-11-18/`](results/screen_field_2026-11-18/README.md) | local, [adapter README](src/pdrl_bench/field/README.md); spent $3.54 and $2.45, cap 13; config `screen_claude` |
+| Oracle pools (which tasks have a passing reference solution) | counts: `reproduce.sh check --only oracle_records`; RTLV and FIELD graded here: `--only local_oracles` | [`results/oracle_2026-11-11/`](results/oracle_2026-11-11/README.md), [`results/oracle_2026-11-13/`](results/oracle_2026-11-13/README.md) | $0 model but VM time: `run_experiment.sh <benchmark> verify` |
+| Field study: paired readings, accept rule, false-win rates of naive keep-best-of-k vs propose / dispose | tooling and a synthetic example only: `reproduce.sh check --only analysis_example` | none yet: the real data is added after the author's review ([`src/pdrl_analysis/`](src/pdrl_analysis/README.md)) | not applicable |
+
+Commands are `bash scripts/...`. What `check` cannot do, and says so: re-running an agent
+(paid), regenerating the five EDA oracle records and the SWE-bench one (they need the pinned
+benchmark clones and graders on a VM), and re-grading the FIELD and RTLV tries (the saved
+workspaces and replies are not published; only the per-try verdict tables are).
+
+**Not verified.** The Linux cage has never been exercised for `ext:rtlv` or `ext:field`: both
+screens ran on macOS under the Seatbelt cage. Run `python -m pdrl_loop cage-check --adapter
+ext:rtlv` (or `ext:field`) on the VM before any paid run of them there.
 
 ## $0 dry run (fake model, real graders)
 
