@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -131,11 +132,18 @@ def check_analogcoder(rep: Report) -> None:
     spend = next((ln for ln in out.splitlines() if ln.startswith("spend:")), "")
     for doc in ("docs/results/analogcoder_2026-11-11.md", "docs/reproduce/analogcoder_2026-11-11.md",
                 "results/analogcoder_2026-11-11/README.md", "README.md"):  # fmt: skip
-        text = (REPO / doc).read_text()
-        for needle in ("+3.2 points", "-3.2 to", "+10.5"):
+        text = " ".join((REPO / doc).read_text().split())
+        m = re.search(r"H0 ([\d.]+%)\s+H-PD ([\d.]+%)\s+delta ([+-][\d.]+) pp\s+95% CI \[([-\d.]+), ([-\d.]+)\]", line)
+        if not m:
+            rep.add("FAIL", where, f"cannot read the regenerated final line: {line!r}")
+            return
+        delta, lo, hi = (float(x) for x in m.groups()[2:])
+        rates = [] if doc == "README.md" else [m.group(1), m.group(2)]  # the README quotes the delta only
+        for needle in (*rates, f"{delta:+.1f} points", f"{lo:.1f} to {hi:+.1f}"):
             rep.has(doc, "headline", text, needle)
-    rep.has(where, "regenerated final line", line, "H0 78.9%  H-PD 82.1%  delta +3.16 pp  95% CI [-3.16, 10.53]")
-    rep.has(where, "regenerated spend line", spend, "= $50.32")
+    total = re.search(r"= (\$[\d.]+)\s*$", spend)
+    for doc in ("docs/results/analogcoder_2026-11-11.md", "docs/reproduce/analogcoder_2026-11-11.md", "docs/experiments.md"):
+        rep.has(doc, "spend", (REPO / doc).read_text(), total.group(1) if total else "(no regenerated spend line)")
 
 
 def check_screen_cvdp_sganalog(rep: Report) -> None:

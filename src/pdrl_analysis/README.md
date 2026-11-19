@@ -62,7 +62,8 @@ case as `finding` is measured on all its non-control cases, and the output says 
     replicates of it, to show what the stricter rule costs in real gains kept.
 
 Limits: the percentile bootstrap is too narrow with few cases, which is why the permutation
-test must agree; `best_of_k` assumes the reps of a case are independent draws; a null built
+test must agree; the bootstrap resamples the reps of each arm separately (the loop's registered
+method), so only the permutation test uses the rep-by-rep pairing; `best_of_k` assumes the reps of a case are independent draws; a null built
 from one experiment's base arm inherits that experiment's case mix.
 
 ## Commands
