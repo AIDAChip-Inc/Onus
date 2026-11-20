@@ -98,7 +98,8 @@ Six made-up experiments (`synthetic.DESIGN` has each case's pass probabilities),
 | `syn-06-judge-scores-no-roles` | judge-panel scores, no case marked as a finding | proven gain | yes |
 
 `examples/synthetic_expected.json` holds the full output for these rows (analysis at 2,000
-bootstrap draws; simulator at 40 simulations per experiment). On the null comparisons of this
+bootstrap draws; simulator at 40 simulations per experiment for best-of-k, 20 split-half draws per
+experiment and 50 replicates per experiment for power; each part reports its own counts). On the null comparisons of this
 example the naive rule keeps noise in about 41% of single-candidate tries and 81% of
 best-of-8 tries; propose / dispose keeps it in 0% and about 2%. These figures only show the
 tool working on made-up rows.

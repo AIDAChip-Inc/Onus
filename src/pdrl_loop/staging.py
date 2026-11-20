@@ -168,7 +168,7 @@ def synthesize(llm, ds, finding: dict, source_task: str, out_dir, *, n: int, max
 
 
 def fake_reply(role: str, prompt: str) -> str:
-    # ``instruction``: the SWE-bench issue-rewrite variant format (adapters/swe_full.py)
+    # ``instruction``: the issue-rewrite variant format (a prose rewrite of the task)
     return json.dumps({"variants": [{"title": f"variant {i}", "seed": i, "instruction": (
         f"Fake rewritten issue {i}. A user reports that a public behaviour of the library is wrong "
         f"in case number {i}; the report gives no code pointer and no reproduction script, only "

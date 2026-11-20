@@ -9,6 +9,20 @@ failures, and does the improvement survive a pre-registered, paired statistical 
 reads the agent's failed transcripts, proposes ONE harness change, and keeps it only when a
 paired A/B on fresh runs shows a gain and nothing protected regresses.
 
+This repository holds what the PD-RL paper uses, and nothing else:
+
+- **the method**: the released loop and its statistics (`src/pdrl_loop/`): the jury, staging
+  and fail-first, the paired evaluation, controls, the A/A and sham-harm checks, the cost guard
+  and the stopping rule;
+- **the analysis module** (`src/pdrl_analysis/`): paired readings, the accept rule with
+  controls, and the false-win resampling study (with the RRSI comparison arm);
+- **the AnalogCoder reproduction**: the AnalogCoder adapter (`src/pdrl_bench/analogcoder/`),
+  the published records of the paper run (`results/`), and `scripts/reproduce.sh`, which
+  regenerates every published number at $0;
+- **docs** (`docs/`).
+
+Adapters and records for other benchmarks used in earlier internal runs are not part of it.
+
 ## Status
 
 - **Extracted from** `AIDAChip-Inc/Technical_Architecture` at commit
@@ -30,8 +44,8 @@ paired A/B on fresh runs shows a gain and nothing protected regresses.
 - **Source of truth.** This repository is now the main copy of PD-RL code: every PD-RL change
   lands here first. `AIDAChip-Inc/Technical_Architecture` keeps only the product-agent plugin
   (the plugin-interface agent) and no longer carries PD-RL changes of its own.
-- **No project licence yet** (see above). The upstream licence texts of the vendored
-  benchmark adapters are in [`LICENSES/`](LICENSES/README.md), with provenance in
+- **No project licence yet** (see above). The upstream licence text of the vendored
+  AnalogCoder adapter is in [`LICENSES/`](LICENSES/README.md), with provenance in
   `src/pdrl_bench/PROVENANCE.md`; no benchmark data is committed.
 
 ## How the loop works
@@ -102,20 +116,20 @@ The protocol in detail: [`docs/protocol.md`](docs/protocol.md).
 | Path | What |
 |------|------|
 | `src/pdrl_loop/` | the loop (`python -m pdrl_loop ...`), stdlib only so it ships to a VM as-is |
-| `src/pdrl_loop/adapters/` | datasets: `ext.py` (VerilogEval, RTLLM, CVDP, SGAnalog, AnalogCoder via `pdrl_bench`), `tb.py` (harbor datasets: Terminal-Bench 2.1, SWE-bench Verified; per-dataset profiles), `exclusions.json`, the CVDP proxy-oracle record |
+| `src/pdrl_loop/adapters/` | datasets: `ext.py` (the generic benchmark adapter: any `pdrl_bench.<name>`; AnalogCoder ships), `exclusions.json` |
 | `src/pdrl_loop/sandbox/` | Linux cage, egress proxy, analog tool exposure |
-| `src/pdrl_loop/configs/` | run profiles: `screen_claude`, `smoke_v2`, `full_claude`, `full_analogcoder`, `paper_analogcoder_claude` (pre-registered), `paper_sganalog_claude` (draft); `tb_pool_smoke_v2.txt` |
+| `src/pdrl_loop/configs/` | run profiles: `paper_analogcoder_claude` (the pre-registered paper run), and the generic `screen_claude`, `smoke_v2`, `full_claude`, `full_analogcoder` |
 | `src/pdrl_loop/plugins.py` | the optional agent-plugin interface (non-bare agents) |
 | `src/pdrl_loop/tests/` | `selftest*.py`, the $0 offline self-checks (`python -m pdrl_loop selftest`) |
-| `src/pdrl_bench/` | vendored benchmark adapters + bare driver + macOS cage ([provenance and licences](src/pdrl_bench/PROVENANCE.md)) |
+| `src/pdrl_bench/` | the vendored AnalogCoder adapter + shared adapter base, bare driver and macOS cage (`ext_common/`) ([provenance and licences](src/pdrl_bench/PROVENANCE.md)) |
 | `prereg/` | pre-registration documents, pinned by sha256 in the configs that run them |
 | `fleet/` | local-side GCE fleet scripts; `fleet/remote/` runs on the VMs |
-| `scripts/run_experiment.sh` | one entry point per benchmark and experiment kind (plan, verify, screen, smoke, full, paper; [catalogue](docs/experiments.md)) |
+| `scripts/run_experiment.sh` | one entry point per experiment kind on AnalogCoder (plan, verify, screen, smoke, full, paper; [catalogue](docs/experiments.md)) |
 | `scripts/run_env.sh` | local launcher (EDA env + driver python) |
 | `scripts/reproduce.sh` | `check`: every published number regenerated at $0 and compared; `list`: every experiment with config, prereg hash, cost ([below](#reproduce-the-published-results)) |
-| `src/pdrl_analysis/` | field-study analysis tooling: paired readings, accept rule with controls, false-win simulator; synthetic example only ([README](src/pdrl_analysis/README.md)) |
+| `src/pdrl_analysis/` | the analysis module: paired readings, accept rule with controls, false-win resampling; synthetic example only ([README](src/pdrl_analysis/README.md)) |
 | `docs/` | protocol, [experiment catalogue](docs/experiments.md), results summaries, [reproduction guides](docs/reproduce/analogcoder_2026-11-11.md) |
-| `results/` | published artifacts: the AnalogCoder paper run, the CVDP / SGAnalog, RTLV and FIELD screens, the $0 oracle records |
+| `results/` | published artifacts: the AnalogCoder paper run and its $0 oracle record |
 | `tests/` | pytest suite ($0, offline) |
 
 Data, state and secrets never enter the repo (`.gitignore` blocks them in case one is pointed
@@ -135,20 +149,20 @@ inside the tree):
 
 ## Experiments
 
-Every experiment kind on every benchmark (screens, smokes, full and paper runs, the $0 checks),
+Every experiment kind on AnalogCoder (screen, smoke, full and paper runs, the $0 checks),
 with configs, caps, measured costs and times: [`docs/experiments.md`](docs/experiments.md).
 One command runs any of them end to end (VM, keys, $0 verify, launch, follow, teardown); paid
 kinds need an explicit cap and `--yes-spend`:
 
 ```bash
-bash scripts/run_experiment.sh sganalog plan --for screen --cap 45            # $0, local
-bash scripts/run_experiment.sh sganalog screen --cap 45 --yes-spend           # paid
+bash scripts/run_experiment.sh analogcoder plan --for paper --cap 120         # $0, local
+bash scripts/run_experiment.sh analogcoder paper --cap 120 --yes-spend        # paid
 ```
 
 ## Run the tests ($0, offline)
 
-Needs [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer (uv fetches one). `iverilog`
-and `ngspice` are optional: the tests that grade with them skip when they are missing.
+Needs [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer (uv fetches one). `ngspice`
+is optional: the tests that grade with it skip when it is missing.
 
 ```bash
 git clone https://github.com/AIDAChip-Inc/PD-RL && cd PD-RL
@@ -170,8 +184,8 @@ bash scripts/reproduce.sh list    # every experiment: config, pre-registration h
 
 `check` rebuilds each number below from the saved per-run records and compares it with the
 published files, verifies every pinned pre-registration hash, dry-runs the plan of every
-shipped config, and grades the reference solutions of the in-repo task sets. A step whose tool
-is missing (for example `iverilog`) is reported as SKIP with the reason, never as a pass. CI
+shipped config and regenerates the analysis module's synthetic example. A step that needs a VM
+(the oracle check of the pinned clone) is reported as SKIP with the reason, never as a pass. CI
 runs it on every pull request (job `reproduce`).
 
 The paper's table and figure numbers are not fixed yet, so results are named by content:
@@ -179,20 +193,12 @@ The paper's table and figure numbers are not fixed yet, so results are named by 
 | Result | $0 regeneration | Published record | Run it again from scratch (paid) |
 |---|---|---|---|
 | AnalogCoder paper run: final H0 vs H-PD, per-group breakdown, both A/B decisions, spend | `reproduce.sh check --only analogcoder` | [`results/analogcoder_2026-11-11/`](results/analogcoder_2026-11-11/README.md) | `run_experiment.sh analogcoder paper --cap 120 --yes-spend`; spent $50.32; config `paper_analogcoder_claude`; prereg sha256 `42a148b8...c489` ([guide](docs/reproduce/analogcoder_2026-11-11.md)) |
-| CVDP and SGAnalog H0 screens: pass counts, task groups, headroom, cost | `reproduce.sh check --only screen_cvdp_sganalog` | [`results/screen_cvdp_sganalog_2026-11-11/`](results/screen_cvdp_sganalog_2026-11-11/README.md) | `run_experiment.sh cvdp screen --cap 30 --yes-spend` ($6.07), `... sganalog screen --cap 45 --yes-spend` ($13.36); config `screen_claude`; a screen has no pre-registration |
-| RTLV H0 screen (4 in-repo tasks) | `reproduce.sh check --only screen_rtlv` | [`results/screen_rtlv_2026-11-18/`](results/screen_rtlv_2026-11-18/README.md) | local, [adapter README](src/pdrl_bench/rtlv/README.md); spent $7.07, cap 19; config `screen_claude` |
-| FIELD H0 screens (in-repo tasks; first screen superseded) | `reproduce.sh check --only screen_field --only screen_field_faithful` | [`results/screen_field_faithful_2026-11-18/`](results/screen_field_faithful_2026-11-18/README.md), [`results/screen_field_2026-11-18/`](results/screen_field_2026-11-18/README.md) | local, [adapter README](src/pdrl_bench/field/README.md); spent $3.54 and $2.45, cap 13; config `screen_claude` |
-| Oracle pools (which tasks have a passing reference solution) | counts: `reproduce.sh check --only oracle_records`; RTLV and FIELD graded here: `--only local_oracles` | [`results/oracle_2026-11-11/`](results/oracle_2026-11-11/README.md), [`results/oracle_2026-11-13/`](results/oracle_2026-11-13/README.md) | $0 model but VM time: `run_experiment.sh <benchmark> verify` |
-| Field study: paired readings, accept rule, false-win rates of naive keep-best-of-k vs propose / dispose | tooling and a synthetic example only: `reproduce.sh check --only analysis_example` | none yet: the real data is added after the author's review ([`src/pdrl_analysis/`](src/pdrl_analysis/README.md)) | not applicable |
+| AnalogCoder oracle pool (which tasks have a passing reference solution) | counts: `reproduce.sh check --only oracle_records` | [`results/oracle_2026-11-11/`](results/oracle_2026-11-11/README.md) | $0 model but VM time: `run_experiment.sh analogcoder verify` |
+| Platform evaluation: paired readings, accept rule, false-win resampling (naive keep-best-of-k, CI only, propose / dispose, RRSI) | tooling and a synthetic example only: `reproduce.sh check --only analysis_example` | none yet: the anonymised dataset is released separately ([`src/pdrl_analysis/`](src/pdrl_analysis/README.md)) | not applicable |
 
 Commands are `bash scripts/...`. What `check` cannot do, and says so: re-running an agent
-(paid), regenerating the five EDA oracle records and the SWE-bench one (they need the pinned
-benchmark clones and graders on a VM), and re-grading the FIELD and RTLV tries (the saved
-workspaces and replies are not published; only the per-try verdict tables are).
-
-**Not verified.** The Linux cage has never been exercised for `ext:rtlv` or `ext:field`: both
-screens ran on macOS under the Seatbelt cage. Run `python -m pdrl_loop cage-check --adapter
-ext:rtlv` (or `ext:field`) on the VM before any paid run of them there.
+(paid) and regenerating the oracle record (it needs the pinned benchmark clone and grader on a
+VM).
 
 ## $0 dry run (fake model, real graders)
 
@@ -201,7 +207,7 @@ by `fleet/remote/provision_eda.sh`):
 
 ```bash
 EXT_BENCH_ROOT=/path/to/ext_bench_root bash scripts/run_env.sh \
-  run --adapter ext:verilogeval --config smoke_v2 --cap-usd 0 --fake-model \
+  run --adapter ext:analogcoder --config smoke_v2 --cap-usd 0 --fake-model \
       --runs-root "$HOME/pdrl-runs/_dryrun"
 ```
 
@@ -224,7 +230,7 @@ bash $F/provision_vm.sh pdrl-eda                   # EDA toolchain, ngspice, sky
 bash $F/push_keys.sh pdrl-eda                      # keys -> ~/.pdrl/model_keys.env on the VM (mode 600)
 bash $F/api_preflight.sh pdrl-eda                  # one tiny metered call per model, through the cost guard
 bash $F/verify_eda.sh                              # $0: versions, cage probes, oracle on every candidate task
-RID=$(bash $F/launch_run.sh pdrl-eda ext:verilogeval --config smoke_v2 --cap-usd 3 \
+RID=$(bash $F/launch_run.sh pdrl-eda ext:analogcoder --config smoke_v2 --cap-usd 9 \
         --model claude-opus-5-5 --effort high)
 bash $F/follow_run.sh pdrl-eda "$RID"              # pulls the run dir after every stage
 bash $F/teardown_sync.sh && bash $F/teardown_all.sh && bash $F/teardown_verify.sh
@@ -241,13 +247,12 @@ notes and status overrides across refreshes and is written under a lock as stric
 
 `launch_run.sh` computes the run id locally, ships `src/` and `fleet/remote/` into a fresh,
 never-reused `~/pdrl/code/<loop hash>-...` dir on the VM and starts the run detached from it; the
-VM refuses the run when its loop code hash differs. `bash $F/dryrun_vm.sh eda|tb` runs the same
+VM refuses the run when its loop code hash differs. `bash $F/dryrun_vm.sh eda` runs the same
 path with `--fake-model` into a separate dry-run store.
 
-**Cost cap.** `--config smoke_v2` sets the per-run ceiling per dataset and its `_cap_sizing`
-block the `--cap-usd` to pass (measured smoke spend: VerilogEval 3, RTLLM 4, CVDP 6, SGAnalog 7,
-AnalogCoder 7, Terminal-Bench 36). Run `--dry-run` first: it prints the estimate per round count
-and whether the cap fits. GCE compute is not metered by the loop (smoke fleet: about $6 for
+**Cost cap.** `--config smoke_v2` sets the per-run ceiling and its `_cap_sizing` block the
+`--cap-usd` to pass (measured AnalogCoder smoke spend: $4.43). Run `--dry-run` first: it prints
+the estimate per round count and whether the cap fits. GCE compute is not metered by the loop (smoke fleet: about $6 for
 ~9 VM-hours at on-demand list price).
 
 ## Pre-registration and the paper run
@@ -296,17 +301,8 @@ python -m pdrl_loop prior-h0 --runs "$PDRL_STORE" --adapter ext:<ds> --csv fail
 
 | Adapter | Licence | Always excluded | Notes |
 |---------|---------|-----------------|-------|
-| `ext:verilogeval` | MIT | none | iverilog 12 |
-| `ext:rtllm` | MIT | none | |
-| `ext:rtlv` | in-repo synthetic tasks (project licence pending) | none | 4 tasks (2 RTL design, 2 testbench with seeded-defect variants), committed under `src/pdrl_bench/rtlv/tasks/`; iverilog only ([adapter README](src/pdrl_bench/rtlv/README.md)) |
-| `ext:field` | in-repo synthetic tasks (project licence pending) | none | 8 working-habit tasks (3 findings, 5 controls: analog-sim, report check, constraints, document edit), committed under `src/pdrl_bench/field/tasks/`; the requests are worded as typed in field tests and graded on the workspace as left and the final reply, nothing executed; ngspice for 4 tasks ([adapter README](src/pdrl_bench/field/README.md)) |
-| `ext:cvdp` | harness Apache-2.0; dataset Apache-2.0 + CC-BY-4.0 | known upstream defect `sync_serial_communication_0001` | proxy-oracle slice, `adapters/cvdp_proxy_oracle.json` |
-| `ext:sganalog` | Apache-2.0 | sz008, sz009 (not scorable on ngspice-46) | sky130A; grading serialised per host |
 | `ext:analogcoder` | MIT | p23, p24 (upstream gold fails, `adapters/exclusions.json`) | p18-p20 fail the oracle; grading serialised |
-| `tb` (Terminal-Bench 2.1) | Apache-2.0; harbor Apache-2.0 | none | pinned by digest in `tb_pin.json` |
-| `tb:swebench-verified` (SWE-bench Verified) | MIT; harbor Apache-2.0; task repos per `swe_pin.json` (permissive only) | none | pinned by name@version and the harbor-datasets commit in `swe_pin.json` |
-
-Licences are re-checked at preflight from each pinned clone and recorded in every manifest. No
+Licences are re-checked at preflight from the pinned clone and recorded in every manifest. No
 research-only licences. MILO, B12 and GEPA numbers appear only as cited context rows
 (`citations.json`).
 

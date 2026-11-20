@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from pdrl_loop.infra import effective, is_infra
 
+#: Kept although this repository ships only AnalogCoder (no categories with own metrics): an
+#: external SGAnalog adapter plugged in via ``pdrl_bench`` gets its upstream metric names here.
 SGANALOG_LABELS = {
     "transcription": {"pass": "exact_iso_rate", "score": "mean_structural_f1",
                       "headline": "exact iso (upstream headline); structural F1 = mean score"},

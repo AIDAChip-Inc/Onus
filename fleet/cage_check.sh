@@ -1,7 +1,7 @@
 #!/bin/bash
 # $0 Linux cage preflight on a VM for one EDA adapter; the record lands in
 # $PDRL_STORE/_cage_checks/<vm>/<adapter>-<utc>/cage_check.json.
-#   bash cage_check.sh NAME ext:cvdp
+#   bash cage_check.sh NAME ext:analogcoder
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 NAME="${1:?name}"; ADAPTER="${2:?adapter}"

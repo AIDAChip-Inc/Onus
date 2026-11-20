@@ -1,7 +1,7 @@
 #!/bin/bash
 # Local launcher: python -m pdrl_loop with the EDA env. Keys are NOT loaded here (a paid run
 # loads them in-process via $PDRL_KEYS_CMD, or pass --keys-from-env; --fake-model needs none).
-#   bash scripts/run_env.sh run --adapter ext:verilogeval --cap-usd 0 --fake-model
+#   bash scripts/run_env.sh run --adapter ext:analogcoder --cap-usd 0 --fake-model
 # Every path derives from this file's location or an env var (defaults in brackets):
 #   PDRL_REPO       repo root                         [the parent of this dir]
 #   PDRL_STORE      run store root                    [$HOME/pdrl-runs]

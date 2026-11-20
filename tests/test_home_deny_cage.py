@@ -21,7 +21,6 @@ say). Now the whole home dir is denied and only what a turn needs is re-opened.
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import subprocess
 import sys
@@ -30,7 +29,6 @@ from pathlib import Path
 import pytest
 
 from pdrl_bench.ext_common import isolation as iso
-from pdrl_loop.adapters import make_dataset
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -191,25 +189,3 @@ def test_prepared_env_keeps_git_usable(tmp_path, monkeypatch):
     assert applied.summary()["home_deny"] == iso.real(home)
 
 
-def test_field_dataset_loads_through_the_loop():
-    ds = make_dataset("ext:field", REPO)
-    assert len(ds.all_ids()) == 8 and ds.license() and ds.default_exclude == []
-    cfg = json.loads((REPO / "src/pdrl_loop/configs/screen_claude.json").read_text())
-    assert cfg["est_run_usd"]["ext:field"] > 0 and "ext:field" in cfg["est_run_usd_range"]
-    for ref in ds.all_ids():
-        assert ds.control_features(ref)["family"] in ("finding", "control")
-
-
-def test_field_fake_screen_end_to_end(tmp_path, monkeypatch):
-    from pdrl_loop import cli
-
-    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "ext"))
-    out = tmp_path / "runs"
-    rc = cli.main([
-        "run", "--adapter", "ext:field", "--config", "screen_claude", "--cap-usd", "0", "--fake-model",
-        "--runs-root", str(out), "--repo", str(REPO), "--no-index"])
-    assert rc in (0, None)
-    (run,) = [p for p in out.iterdir() if p.name.startswith("field-")]
-    assert json.loads((run / "split.json").read_text())["dataset"] == "ext:field"
-    oc = json.loads((run / "oracle_checks.json").read_text())
-    assert "sim_prescribed_change" in json.dumps(oc)

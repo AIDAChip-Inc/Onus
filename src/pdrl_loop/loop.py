@@ -540,19 +540,13 @@ class SmokeStop(RuntimeError):
 SMOKE_SCREEN_MAX = 3
 
 
-def run_identity(agent: str | None, *, tb: bool) -> dict:
+def run_identity(agent: str | None) -> dict:
     """What an H0 run's outcome depends on besides the model: the agent under test, the
     runner's driver and the start harness (select_start_harness's name). prior_h0 keys on it,
     so a bare-CLI H0 failure is never taken as an Aida+ H0 failure (or the reverse)."""
     agent = agent or "bare"
     if agent != "bare":
         return {"agent": agent, "driver": "product", "start": f"product-{agent}"}
-    if tb:
-        return {
-            "agent": "bare",
-            "driver": "harbor-claude-code",
-            "start": "open-start-tb",
-        }
     return {
         "agent": "bare",
         "driver": "ext-bench-bare-claude-p",
@@ -620,8 +614,8 @@ def _guard_refused(error) -> bool:
 
 def select_start_harness(ds, cfg: dict) -> dict:
     """The plan's v3.1 start harness: our own open harness everywhere (no MILO code).
-    EDA: the ext-bench bare ``claude -p`` driver with the neutral system prompt.
-    Terminal-Bench: the stock harbor claude-code agent. Recorded in every manifest."""
+    EDA: the ext-bench bare ``claude -p`` driver with the neutral system prompt. Recorded in
+    every manifest."""
     agent = cfg.get("agent") or "bare"
     if agent != "bare":
         return {
@@ -629,12 +623,6 @@ def select_start_harness(ds, cfg: dict) -> dict:
             "name": f"product-{agent}",
             "agent": agent,
             "reason": "the product agent under test; H0 = the pristine agent_packages tree",
-        }
-    if ds.kind == "tb":
-        return {
-            "used": "harbor claude-code agent (stock)",
-            "name": "open-start-tb",
-            "reason": "plan v3.1: own open start harness; MILO B12 not used (CC BY-NC-ND)",
         }
     return {
         "used": "ext-bench bare claude -p driver",
@@ -3682,7 +3670,6 @@ class Loop(FullMethodMixin):
             dataset=self.ds.name,
             spent_usd=self.guard.spent,
             fake=self.fake,
-            kind=getattr(self.ds, "kind", None),
         )
         res["calls_sum"] = sum_calls(self.out / "calls.jsonl")
         extra_md = ""
@@ -3710,7 +3697,6 @@ class Loop(FullMethodMixin):
                     "delta_pp": f.get("delta_pp"),
                     "delta_ci_pp": f.get("delta_ci_pp"),
                     "label": res.get("label"),
-                    "tb_pin_check": res.get("tb_pin_check"),
                 }
             )
         self._mark("results")

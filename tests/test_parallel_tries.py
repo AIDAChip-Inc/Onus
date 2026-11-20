@@ -460,26 +460,6 @@ def test_grader_subprocess_gets_the_one_thread_env(monkeypatch):
     r = _run_group([sys.executable, "-c", code], 30)
     assert r.stdout.split() == ["None", "True"]
 
-    import pdrl_bench.sganalog.adapter as sg
-
-    seen = {}
-
-    class P:
-        returncode, stdout, stderr = 0, "{}", ""
-
-    def fake_run(argv, **kw):
-        seen.update(kw["env"])
-        return P()
-
-    monkeypatch.setattr(sg.subprocess, "run", fake_run)
-    monkeypatch.setattr(sg, "pdk_root", lambda: "/pdk")
-    monkeypatch.setattr(sg, "bench_python", lambda: "python3")
-    monkeypatch.setattr(sg.SGAnalogAdapter, "upstream", property(lambda self: Path(".")))
-    ad = object.__new__(sg.SGAnalogAdapter)
-    ad.grader_env = dict(GRADER_THREAD_ENV)
-    ad._grader("sizing", {})
-    assert seen["OMP_NUM_THREADS"] == "1" and seen["PDK_ROOT"] == "/pdk"
-
 
 # ---- 5) shared process env, serial fallback, stage-0 -------------------------------------
 def test_shared_env_overlaps_equal_overrides_and_restores(monkeypatch):
@@ -593,32 +573,6 @@ def test_oracle_all_grade_parallel_pass_compares_verdicts(tmp_path, monkeypatch)
         assert rec["verdict_diff"] == ([] if same else [{"task_ref": "c", "before": True, "now": False}])
 
 
-def test_sganalog_draft_dry_run_serial_numbers_unchanged_and_parallel_cap(monkeypatch, capsys, tmp_path):
-    from pdrl_loop import cli
-
-    def no_dataset(*_a, **_k):
-        raise FileNotFoundError("no benchmark clone here")
-
-    monkeypatch.setattr("pdrl_loop.adapters.make_dataset", no_dataset)
-    base = ["run", "--adapter", "ext:sganalog", "--config", "paper_sganalog_claude",
-            "--cap-usd", "210", "--dry-run", "--runs-root", str(tmp_path / "s"),
-            "--oracle-run", str(REPO / "results/oracle_2026-11-11/oracle_sganalog.json")]  # fmt: skip
-    assert cli.main(base + ["--parallel", "1"]) == 0
-    o = capsys.readouterr().out
-    # parallel 1: the numbers recorded for the serial draft
-    assert "cap needed $128.87-$151.48" in o.split("rounds=2: ")[1]
-    assert "final-stage reserve $95.64" in o
-    assert cli.main(base) == 0  # the config: parallel 16
-    o = capsys.readouterr().out
-    assert "parallel tries: 16" in o and "final-stage reserve $120.24" in o
-    assert "cap needed $188.12-$209.68; fits low/high: True/True" in o.split("rounds=2: ")[1]
-    cfg = json.loads((REPO / "src/pdrl_loop/configs/paper_sganalog_claude.json").read_text())
-    assert cfg["parallel"] == 16
-    # the published AnalogCoder record keeps its serial behaviour
-    ac = json.loads((REPO / "src/pdrl_loop/configs/paper_analogcoder_claude.json").read_text())
-    assert "parallel" not in ac and "grade_slots" not in ac
-
-
 def test_entry_script_picks_a_bigger_vm_for_parallel_tries():
     import shutil
     import subprocess
@@ -637,11 +591,11 @@ def test_entry_script_picks_a_bigger_vm_for_parallel_tries():
         return next(ln for ln in p.stdout.splitlines() if "create_vm.sh" in ln)
 
     paid = ("--cap", "45", "--yes-spend", "--print-only")
-    assert "n2-standard-32" in vm_line("sganalog", "screen", *paid, "--", "--parallel", "16")
-    assert "n2-standard-16" in vm_line("sganalog", "screen", *paid)
+    assert "n2-standard-32" in vm_line("analogcoder", "screen", *paid, "--", "--parallel", "16")
+    assert "n2-standard-16" in vm_line("analogcoder", "screen", *paid)
     assert "n2-standard-16" in vm_line("analogcoder", "paper", "--cap", "120", "--yes-spend",
                                        "--print-only")  # fmt: skip
-    assert "n2-standard-64" in vm_line("sganalog", "screen", *paid, "--machine", "n2-standard-64",
+    assert "n2-standard-64" in vm_line("analogcoder", "screen", *paid, "--machine", "n2-standard-64",
                                        "--", "--parallel", "16")  # fmt: skip
 
 

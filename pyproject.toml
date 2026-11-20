@@ -4,9 +4,8 @@ version = "0.2.0"
 description = "PD-RL: a propose/dispose loop that improves an agent's harness text on a benchmark, with pre-registered splits, paired A/B statistics and leak guards."
 readme = "README.md"
 requires-python = ">=3.11"
-# The loop itself is stdlib only (it is copied to the run VMs as-is). PyYAML is read by the
-# CVDP adapter's harness parser only.
-dependencies = ["pyyaml>=6"]
+# The loop itself is stdlib only (it is copied to the run VMs as-is).
+dependencies = []
 
 [project.optional-dependencies]
 # Graders run in their own venvs ($EXT_BENCH_PYTHON); these are for running the benchmark

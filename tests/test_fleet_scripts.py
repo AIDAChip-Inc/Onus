@@ -33,7 +33,6 @@ def test_helpers_present_and_stale_dryrun_gone():
     for rel in (
         "dryrun_vm.sh",
         "verify_eda.sh",
-        "verify_tb.sh",
         "remote/oracle_all.py",
     ):
         assert (FLEET / rel).is_file(), rel
@@ -42,7 +41,6 @@ def test_helpers_present_and_stale_dryrun_gone():
     assert "--config smoke_v2" in dry and "_dryrun_vm" in dry and PERSONAL not in dry
     for rel in (
         "verify_eda.sh",
-        "verify_tb.sh",
         "remote/oracle_all.py",
         "dryrun_vm.sh",
     ):

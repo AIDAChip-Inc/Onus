@@ -16,7 +16,6 @@ GROUPS = {
     "summary": v3.summary_tests,
     "prior": v3.prior_tests,
     "config": v3.config_tests,
-    "tb_pin": v3.tb_pin_tests,
     "placeholder": v3.placeholder_tests,
 }
 

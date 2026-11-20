@@ -20,6 +20,12 @@ Parts (all from the reps of each experiment's cases):
   power        the same two rules on the REAL base vs branch data of the experiments named in
                ``power_on`` and on bootstrap replicates of it: what the stricter rule costs
                in true gains kept.
+
+Simulation counts: the top-level ``n_sim_per_experiment`` and ``n_boot`` are the ``best_of_k``
+part's. ``split_half`` and ``power`` run their own counts (derived from ``n_sim`` and
+``n_boot``) and report them in their own blocks; the real-data accept of ``power`` uses
+``power_n_boot`` draws (default: the analysis's ``paired.N_BOOT``), the count that chose the
+accepted experiments.
 """
 
 from __future__ import annotations
@@ -65,14 +71,16 @@ def false_win_study(
     seed: int = SEED,
     tolerance: float = TOLERANCE,
     power_on: list[str] | None = None,
+    power_n_boot: int = N_BOOT,
 ) -> dict:
     """``data``: the output of ``paired.load_pairs``. An experiment enters when at least one
     gain case has two or more base reps. ``power_on``: experiment ids for the power part
-    (default: none, the part is skipped)."""
+    (default: none, the part is skipped). ``power_n_boot``: bootstrap draws of the real-data
+    accept in the power part; pass the count the experiments were selected with."""
     if not ks or min(ks) < 1:
         raise ValueError("ks: one or more candidate counts >= 1")
-    if n_sim < 1 or n_boot < 1:
-        raise ValueError("n_sim and n_boot must be >= 1")
+    if n_sim < 1 or n_boot < 1 or power_n_boot < 1:
+        raise ValueError("n_sim, n_boot and power_n_boot must be >= 1")
     rng = random.Random(seed)
     elig = []
     for e, cases in sorted(data.items()):
@@ -93,6 +101,7 @@ def false_win_study(
     # split-half A/A
     tot = {"naive": 0, "ci_only": 0, "pd": 0, "n": 0}
     sims = max(20, n_sim // 4)
+    sh_boot = max(100, n_boot // 3)
     for _e, gain, _ctrl in elig:
         for _ in range(sims):
             pp = {}
@@ -101,12 +110,14 @@ def false_win_study(
                 rng.shuffle(idx)
                 h = len(a) // 2
                 pp[t] = ([a[i] for i in idx[:h]], [a[i] for i in idx[h : 2 * h]])
-            st = paired_reading(pp, n_boot=max(100, n_boot // 3), seed=rng.randrange(1 << 30))
+            st = paired_reading(pp, n_boot=sh_boot, seed=rng.randrange(1 << 30))
             tot["n"] += 1
             tot["naive"] += st["delta"] > EPS
             tot["ci_only"] += st["ci_only_reading"] == "proven gain"
             tot["pd"] += st["reading"] == "proven gain"
     res["split_half"] = {
+        "n_sim_per_experiment": sims,
+        "n_boot": sh_boot,
         "comparisons": tot["n"],
         "naive_positive_delta_rate": tot["naive"] / tot["n"],
         "ci_only_accept_rate": tot["ci_only"] / tot["n"],
@@ -182,21 +193,25 @@ def false_win_study(
         real_naive = real_pd = 0
         rep_naive, rep_pd = [], []
         sims = max(50, n_sim // 2)
+        rep_boot = max(100, n_boot // 2)
         for _e, gain, ctrl in chosen:
             real_naive += _delta(gain) > EPS
-            real_pd += accept(gain, ctrl, n_boot=N_BOOT, seed=seed, tolerance=tolerance)["accept"]
+            real_pd += accept(gain, ctrl, n_boot=power_n_boot, seed=seed, tolerance=tolerance)["accept"]
             cn = cp = 0
             for _ in range(sims):
                 g2 = {t: (_draw(a, rng), _draw(b, rng)) for t, (a, b) in gain.items()}
                 c2 = {t: (_draw(a, rng), _draw(b, rng)) for t, (a, b) in ctrl.items()}
                 cn += _delta(g2) > EPS
-                r = accept(g2, c2, n_boot=max(100, n_boot // 2), seed=rng.randrange(1 << 30), tolerance=tolerance)
+                r = accept(g2, c2, n_boot=rep_boot, seed=rng.randrange(1 << 30), tolerance=tolerance)
                 cp += r["accept"]
             rep_naive.append(cn / sims)
             rep_pd.append(cp / sims)
         n = len(chosen)
         res["power"] = {
             "n_experiments": n,
+            "n_boot_real_data": power_n_boot,
+            "n_sim_per_experiment": sims,
+            "n_boot_replicates": rep_boot,
             "naive_accepts_real_data": real_naive,
             "naive_wilson95": _wilson(real_naive, n),
             "pd_accepts_real_data": real_pd,

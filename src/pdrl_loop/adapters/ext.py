@@ -1,4 +1,4 @@
-"""ext-bench datasets (VerilogEval, RTLLM, CVDP, SGAnalog, AnalogCoder, ...).
+"""ext-bench datasets (``pdrl_bench.<name>``; this repository ships AnalogCoder).
 
 Uses the vendored benchmark adapters (``pdrl_bench``) by IMPORT: the
 benchmark adapter loads tasks, seeds starter files, holds the reference solution for
@@ -16,8 +16,7 @@ Runners:
 On Linux the merged bubblewrap backend (``pdrl_loop.sandbox.linux_cage``) replaces the
 macOS Seatbelt cage; the repo's fail-closed probe still runs unchanged through it.
 
-Dataset hygiene: SGAnalog sz008/sz009 are always excluded (not scorable on ngspice-46);
-AnalogCoder and SGAnalog grading is limited host-wide (``grade_slots`` lock files; 1 by
+Dataset hygiene: AnalogCoder grading is limited host-wide (``grade_slots`` lock files; 1 by
 default, the serial behaviour of every recorded run; with more slots the grader subprocess runs
 with one OpenMP / BLAS thread, ``GRADER_THREAD_ENV``).
 
@@ -54,8 +53,8 @@ FAKE_PASS_MARKER = "re-read the specification"
 #: Output-token cap per model call the CLI gets (CLAUDE_CODE_MAX_OUTPUT_TOKENS) when the config
 #: sets none: it bounds the one call the CLI can make past --max-budget-usd (cost.call_bound_usd).
 EXT_MAX_OUTPUT_TOKENS = 32000
-#: Always excluded (smoke report section 5): not scorable on ngspice-46.
-DEFAULT_EXCLUDE = {"sganalog": ["sz008", "sz009"]}
+#: Always excluded per benchmark, besides ``exclusions.json`` (none for the shipped adapter).
+DEFAULT_EXCLUDE: dict[str, list[str]] = {}
 #: Upstream-unscoreable tasks recorded with their root cause in adapters/exclusions.json
 #: (AnalogCoder p23/p24: the gold design itself fails the upstream grader).
 EXCLUSIONS_FILE = Path(__file__).with_name("exclusions.json")
@@ -70,60 +69,10 @@ def recorded_exclusions(benchmark: str) -> list[str]:
     return sorted((data.get(benchmark) or {}).get("exclude", {}))
 
 
-#: Task slice per benchmark. CVDP's default ("reading") slice has no gold in the public
-#: dataset, so its $0 oracle can never pass; the loop uses the adapter's proxy-oracle set
-#: (ref ``<task>@proxy:<donor>``: the agent prompt, starter files and grader are the TARGET
-#: task's; only the oracle uses the same-family donor RTL).
-#:
-#: The first 6 targets are the reading slice the Mac EDA preflight oracle used. They gave only
-#: 5 usable targets (sync_serial_communication_0001 is a known upstream defect), so smoke_v2
-#: (3/3/3 + 1 protected, up to 6 screened search candidates: 13 targets) shrank to 1/1/2 + 1 in
-#: cvdp-6-fb1ea20. The other 26 are every eligible target whose EVERY proxy donor passes the
-#: $0 oracle, one target per family (family siblings share the donor RTL, so two of them in
-#: different splits would leak a design across splits). Record, rule and per-pair verdicts:
-#: ``cvdp_proxy_oracle.json`` (CVDP_ORACLE_RECORD); 41/42 pairs pass, 31 usable targets.
-_CVDP_READING = [
-    "cvdp_copilot_fsm_seq_detector_0001",
-    "cvdp_copilot_gcd_0001",
-    "cvdp_copilot_apb_gpio_0001",
-    "cvdp_copilot_sync_serial_communication_0001",
-    "cvdp_copilot_binary_to_BCD_0001",
-    "cvdp_copilot_fan_controller_0001",
-]
-_CVDP_WIDENED = [
-    "cvdp_copilot_8x3_priority_encoder_0001",
-    "cvdp_copilot_GFCM_0001",
-    "cvdp_copilot_Serial_Line_Converter_0001",
-    "cvdp_copilot_arithmetic_progression_generator_0003",
-    "cvdp_copilot_axi_tap_0001",
-    "cvdp_copilot_barrel_shifter_0001",
-    "cvdp_copilot_bcd_to_excess_3_0001",
-    "cvdp_copilot_bus_arbiter_0001",
-    "cvdp_copilot_car_parking_management_0001",
-    "cvdp_copilot_cellular_automata_0001",
-    "cvdp_copilot_dbi_0001",
-    "cvdp_copilot_digital_dice_roller_0001",
-    "cvdp_copilot_digital_stopwatch_0001",
-    "cvdp_copilot_dot_product_0002",
-    "cvdp_copilot_fifo_to_axis_0001",
-    "cvdp_copilot_filo_0005",
-    "cvdp_copilot_hebbian_rule_0017",
-    "cvdp_copilot_hill_cipher_0001",
-    "cvdp_copilot_moving_average_0001",
-    "cvdp_copilot_mux_synch_0001",
-    "cvdp_copilot_perceptron_0001",
-    "cvdp_copilot_register_file_2R1W_0013",
-    "cvdp_copilot_run_length_0001",
-    "cvdp_copilot_static_branch_predict_0001",
-    "cvdp_copilot_sync_lifo_0001",
-    "cvdp_copilot_word_reducer_0001",
-]
-DEFAULT_SLICE = {
-    "cvdp": {"set": "proxy", "task_refs": _CVDP_READING + _CVDP_WIDENED},
-}
-CVDP_ORACLE_RECORD = json.loads(
-    Path(__file__).with_name("cvdp_proxy_oracle.json").read_text()
-)
+#: Task slice per benchmark (none of the shipped adapters needs one).
+DEFAULT_SLICE: dict[str, dict] = {}
+#: Separator of a proxy-oracle ref ``<task>@proxy:<donor>`` (an adapter whose oracle grades a
+#: same-family donor for a target without gold).
 PROXY_SEP = "@proxy:"
 
 
@@ -141,17 +90,15 @@ def target_of(ref: str) -> str:
     return ref.split(PROXY_SEP, 1)[0]
 
 
-#: Grade concurrency per benchmark (smoke report: AnalogCoder at concurrency 1).
-#: SGAnalog: its ngspice build is OpenMP; parallel sizing decks oversubscribe the CPU and hit the
-#: 300 s ngspice timeout (pdrl-eda oracle, 2026-11-06: 6 reference decks at 12 workers), so its
-#: grading is serialised host-wide too.
-GRADE_CONCURRENCY = {"analogcoder": 1, "sganalog": 1}
+#: Grade concurrency per benchmark (smoke report: AnalogCoder at concurrency 1; ngspice is
+#: OpenMP, and parallel decks oversubscribe the CPU and hit the 300 s ngspice timeout).
+GRADE_CONCURRENCY = {"analogcoder": 1}
 #: Grader-subprocess env when such a benchmark grades more than one workspace at a time
 #: (``grade_slots`` > 1): one OpenMP / BLAS thread per grader process, so N concurrent ngspice
 #: decks use N cores instead of N x all cores (the oversubscription behind the 300 s ngspice
 #: timeouts). AnalogCoder verdicts were identical with OMP_NUM_THREADS=1 (exclusions.json
 #: _note); before a paid parallel run, the $0 oracle re-check on the VM (fleet/verify_eda.sh,
-#: grade-parallel pass) must show identical verdicts for both analog benchmarks.
+#: grade-parallel pass) must show identical verdicts for AnalogCoder.
 GRADER_THREAD_ENV = {
     "OMP_NUM_THREADS": "1",
     "OMP_THREAD_LIMIT": "1",
@@ -202,11 +149,9 @@ class ExtDataset:
         self.default_exclude = list(
             DEFAULT_EXCLUDE.get(benchmark, [])
         ) + recorded_exclusions(benchmark)
-        # Tasks the repo's own metrics module marks as known upstream defects (CVDP
-        # sync_serial_communication_0001: its harness TOPLEVEL names a module the prompt never
-        # asks for, so NO prompt-faithful answer can pass; it only passes the oracle because the
-        # donor gold uses that name). A task no agent can pass makes the A/B 0-vs-0 by
-        # construction (cvdp-4-b91f1b7), so it never enters a split. Matched on the target id.
+        # Tasks the benchmark's own metrics module marks as known upstream defects (a task no
+        # agent can pass makes the A/B 0-vs-0 by construction), so it never enters a split.
+        # Matched on the target id.
         self.known_defects = known_upstream_defects(benchmark)
         self.default_exclude += sorted(
             r for r in self._tasks if target_of(r) in self.known_defects

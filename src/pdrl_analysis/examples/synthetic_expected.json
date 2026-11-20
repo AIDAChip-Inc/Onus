@@ -428,7 +428,10 @@
   "n_experiments": 6,
   "n_sim_per_experiment": 40,
   "power": {
+   "n_boot_real_data": 2000,
+   "n_boot_replicates": 100,
    "n_experiments": 2,
+   "n_sim_per_experiment": 50,
    "naive_accepts_real_data": 2,
    "naive_wilson95": [
     0.3423719528896193,
@@ -446,6 +449,8 @@
   "split_half": {
    "ci_only_accept_rate": 0.058333333333333334,
    "comparisons": 120,
+   "n_boot": 100,
+   "n_sim_per_experiment": 20,
    "naive_positive_delta_rate": 0.38333333333333336,
    "pd_accept_rate": 0.0,
    "pd_accept_wilson95": [

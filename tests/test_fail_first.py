@@ -141,16 +141,6 @@ def test_counts_include_the_screen_and_the_failed_task():
     assert w["A/B (variants + controls, both arms)"] == 4 * 2 * (4 + 1 + 3) * 5
 
 
-def test_functional_config_turns_fail_first_on_with_k_ab_5():
-    from pathlib import Path
-
-    d = json.loads((Path(__file__).resolve().parents[1] / "src/pdrl_loop/configs/functional_sganalog_one.json")
-                   .read_text())
-    assert d["k_ab"] == 5
-    ff = fail_first_cfg(d)
-    assert ff and ff["n_variants"] == 12 and ff["k_screen"] == 3 and ff["min_keep"] == 2
-
-
 def test_dry_run_screens_follow_max_findings():
     fm = {**json.loads(json.dumps(FF_FM)), "staging": {"n_variants": 4, "max_calls": 2, "max_findings": 3}}
     cfg = {"rounds": 2, "max_candidates": 2, "k_search": 4, "k_ab": 5, "k_final": 5, "fixer_attempts": 2,

@@ -15,15 +15,12 @@ jq -n \
  --arg libngspice "$(ls /usr/local/lib/libngspice.so* 2>/dev/null | head -1)" \
  --arg pdk "$(cat $R/pdk/PDK_PIN.json 2>/dev/null | jq -c . 2>/dev/null)" \
  --arg ext_py "$( [ -x $R/venv/bin/python ] && $R/venv/bin/python -c 'import sys,PySpice,numpy,scipy;print(sys.version.split()[0],"PySpice",PySpice.__version__,"numpy",numpy.__version__)' 2>&1 | tail -1)" \
- --arg cocotb "$( [ -x $R/venv_cvdp/bin/python ] && $R/venv_cvdp/bin/python -c 'import cocotb;print(cocotb.__version__)' 2>&1 | tail -1)" \
  --arg driver_py "$($PDRL_PY --version 2>&1)" \
- --arg docker "$(command -v docker >/dev/null && v docker --version)" --arg compose "$(docker compose version 2>/dev/null | head -1)" \
- --arg harbor "$(command -v harbor >/dev/null && v harbor --version)" \
  --arg loop_hash "$(cd ~/pdrl/loop && $PDRL_PY -m pdrl_loop code-hash 2>&1)" \
  --arg datasets "$(ls $R/src 2>/dev/null | tr '\n' ' ')" \
  --arg nproc "$(nproc)" --arg mem "$(free -g | awk '/Mem:/{print $2"G"}')" --arg disk "$(df -h / | awk 'NR==2{print $2" total, "$4" free"}')" \
  '{os:$os,kernel:$kernel,nproc:$nproc,mem:$mem,disk:$disk,node:$node,claude_cli:$claude,codex:$codex,kimi:$kimi,
    bwrap:$bwrap,apparmor_bwrap_profile_loaded:($aa_bwrap!="0" and $aa_bwrap!=""),userns_restrict_sysctl:$userns_restrict,
    iverilog:$iverilog,verilator:$verilator,yosys:$yosys,ngspice:$ngspice,libngspice:$libngspice,pdk:$pdk,
-   ext_bench_venv:$ext_py,cocotb:$cocotb,driver_python:$driver_py,docker:$docker,docker_compose:$compose,harbor:$harbor,
+   ext_bench_venv:$ext_py,driver_python:$driver_py,
    loop_code_hash:$loop_hash,datasets_src:$datasets}'

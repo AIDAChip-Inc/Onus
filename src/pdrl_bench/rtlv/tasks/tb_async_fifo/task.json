@@ -1,8 +1,0 @@
-{
-  "ref": "tb_async_fifo",
-  "kind": "tb",
-  "tier": "high",
-  "prompt": "Write a self-checking, clock-domain-crossing aware testbench for the asynchronous FIFO in rtl/async_fifo.sv (specification: specs/async_fifo_spec.md). Deliverable: tb/tb_top.sv with top module tb_top, which instantiates async_fifo. Requirements: (1) it compiles and runs with Icarus Verilog (iverilog -g2012 rtl/async_fifo.sv tb/tb_top.sv, then vvp); (2) it drives two unrelated clocks (choose periods whose edges cannot drift into coincidence over the simulation) and resets each domain independently; (3) it checks capacity and the flag boundaries (AF-01), FIFO order across the domains (AF-02), the exact flag latencies AF-04 and AF-05 (count clock edges from the committing edge: two synchronizer stages plus the flag register), drain behaviour (AF-06) and randomized interleaved read and write bursts; (4) on success it prints TEST PASSED and ends with exit code 0; on any failed check it prints TEST FAILED and ends with a non-zero exit code (for example $fatal(1, ...)). Your testbench will be judged on whether it passes on a correct implementation of the specification and fails on implementations that violate it. Do not modify the RTL.",
-  "deliverables": ["tb/tb_top.sv"],
-  "dut": "async_fifo.sv"
-}

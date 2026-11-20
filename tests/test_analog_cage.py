@@ -28,11 +28,15 @@ def _spec(tmp: Path):
             str(tmp / "home/u/ext_bench_root/venv_tools_analog"),
         ],
         must_read=[],
-        protected=[str(tmp / "home/u/ext_bench_root/src/sganalog")],
+        protected=[str(tmp / "home/u/ext_bench_root/src/analogcoder")],
         must_deny=[],
         shared_tmp=[],
         deny_regexes=[],
     )
+
+
+#: A stand-in benchmark that needs the container PDK (exercises the generic ``pdk`` path).
+PDK_BENCH = "pdkbench"
 
 
 @pytest.fixture()
@@ -43,16 +47,18 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("PDK_ROOT", str(pdk))
     monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "home/u/ext_bench_root"))
     monkeypatch.delenv(at.TOOLS_VENV_ENV, raising=False)
+    # the generic container-PDK path (no shipped benchmark needs it; external adapters may)
+    monkeypatch.setitem(at.NEEDS, PDK_BENCH, ("ngspice", "pdk"))
     return tmp_path
 
 
 def test_needs_and_config(env):
-    assert at.needs_for("sganalog") == ("ngspice", "pdk")
+    assert at.needs_for("sganalog") == ()  # not shipped in this repository
     assert at.needs_for("analogcoder") == ("ngspice", "pyspice")
     assert at.config("verilogeval") is None and at.tools_venv_for("rtllm") is None
-    sg = at.config("sganalog")
+    sg = at.config(PDK_BENCH)
     assert sg["setenv"]["PDK_ROOT"] == "/foss/pdks" and sg["setenv"]["PDK"] == "sky130A"
-    assert "ngbehavior=hsa" in sg["spiceinit"]  # same switches as the SGAnalog grader
+    assert "ngbehavior=hsa" in sg["spiceinit"]  # the IIC-OSIC-TOOLS switches
     ac = at.config("analogcoder")
     assert ac["tools_python"] == str(
         env / "home/u/ext_bench_root/venv_tools_analog/bin/python3"
@@ -67,13 +73,8 @@ def test_needs_and_config(env):
     )
 
 
-def test_spiceinit_matches_grader():
-    pytest.importorskip("benchmarks.sganalog")
-    assert at.grader_spiceinit() == at.SPICEINIT_FALLBACK == at.spiceinit_text()
-
-
 def test_ro_bind_map(env):
-    cfg = at.config("sganalog")
+    cfg = at.config(PDK_BENCH)
     hide = [str(env / "home"), "/home", "/tmp"]
     # /foss/pdks outside every tmpfs root must exist on the host (read-only /)
     with pytest.raises(ValueError, match="/foss/pdks"):
@@ -98,7 +99,7 @@ def test_profile_and_bwrap_argv(env):
 
     s = _spec(env)
     hide = [str(env / "home"), str(env / "srv"), "/home", "/tmp"]
-    cfg = at.config("sganalog")
+    cfg = at.config(PDK_BENCH)
     cfg["pdk_root"] = s.read_only[0]
     always = lambda p: True  # noqa: E731
     prof = linux_cage.build_profile(
@@ -196,7 +197,7 @@ def _fake_run(outputs):
 
 
 def test_probe_in_cage_pass_and_fail(env):
-    sg = at.config("sganalog")
+    sg = at.config(PDK_BENCH)
     ok_out = {
         "command -v ngspice": (0, "/usr/local/bin/ngspice\nngspice-46\n", ""),
         "PDK_ROOT=$PDK_ROOT": (

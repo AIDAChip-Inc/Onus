@@ -32,14 +32,6 @@ BRANDED_HEAD = (
     "name, marker",
     [
         ("analogcoder.MIT.txt", "Copyright (c) 2026 Yao Lai"),
-        ("sganalog.Apache-2.0.txt", "Apache License"),
-        ("cvdp_benchmark.Apache-2.0.txt", "Apache License"),
-        ("cvdp_benchmark.NOTICE.txt", "third-party"),
-        ("cvdp-benchmark-dataset.LICENSE.txt", "Creative Commons Attribution 4.0"),
-        ("cvdp-benchmark-dataset.NOTICE.txt", "License"),
-        ("rtllm.MIT.txt", "Copyright (c) 2024 Nora Lu"),
-        ("verilog-eval.MIT.txt", "Copyright (c) 2023-2024 NVIDIA Research Projects"),
-        ("harbor.Apache-2.0.txt", "Apache License"),
     ],
 )
 def test_upstream_licence_texts_are_vendored(name, marker):
@@ -51,7 +43,12 @@ def test_upstream_licence_texts_are_vendored(name, marker):
 def test_no_project_licence_and_open_licence_items_are_listed():
     assert not any((REPO / n).exists() for n in ("LICENSE", "LICENSE.md", "LICENSE.txt"))
     prov = (REPO / "src/pdrl_bench/PROVENANCE.md").read_text()
-    assert "LICENSES/" in prov and "TODO: the Terminal-Bench 2.1 dataset licence" in prov
+    assert "LICENSES/" in prov and "AnalogCoder (MIT)" in prov
+    # one licence text per shipped benchmark adapter, and no text for an adapter not shipped
+    shipped = {d.name for d in (REPO / "src/pdrl_bench").iterdir()
+               if d.is_dir() and d.name not in ("ext_common", "__pycache__")}  # fmt: skip
+    texts = {f.name.split(".")[0] for f in (REPO / "LICENSES").glob("*.txt")}
+    assert texts == shipped == {"analogcoder"}
 
 
 # ---- 2. AnalogCoder harness note --------------------------------------------------------------

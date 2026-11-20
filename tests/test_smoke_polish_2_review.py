@@ -5,11 +5,10 @@ arm's prompt) instead of always counting as ``candidate_not_in_context``."""
 
 from __future__ import annotations
 
-import pytest
-from test_smoke_polish_2 import _harbor, _snap
+from test_smoke_polish_2 import _snap
 
 from pdrl_loop.harness import RENDERED_KEY, Harness
-from pdrl_loop.skill_audit import candidate_context, context_audit
+from pdrl_loop.skill_audit import context_audit
 
 DB = "postgresql://x/aida_extbench"
 
@@ -47,38 +46,6 @@ def test_deletion_only_harness_reports_its_removed_lines(tmp_path):
     assert h1.added() == {RENDERED_KEY: []}
     assert h1.removed() == {RENDERED_KEY: [DROP]}
     assert h0.removed() == {}
-
-
-@pytest.mark.parametrize("deleted_in_prompt", [True, False])
-def test_deletion_only_candidate_is_checked_not_infra(
-    tmp_path, monkeypatch, deleted_in_prompt
-):
-    h0, h1 = _h0_del(tmp_path, f"{KEEP}\n")
-    # the B arm ran with H1's prompt (the line is gone) or, wrongly, with H0's
-    snap = _snap(h1.render() if deleted_in_prompt else h0.render())
-    r = _harbor(tmp_path, monkeypatch, [snap])
-    rec = r.run("extract-elf", h1, stage="dispose", arm="B", rep=0)
-    assert rec["candidate_in_context"] is deleted_in_prompt
-    edit = rec["prompt_context"]["edits"][RENDERED_KEY]
-    assert edit["in_context_check"] == "removed_absent"
-    assert edit["n_removed_lines"] == 1
-    ctx = candidate_context([rec])
-    assert ctx["applies"] is True
-    assert ctx["in_context"] is deleted_in_prompt
-
-
-def test_blank_line_only_edit_is_marked_not_applicable(tmp_path, monkeypatch):
-    _, h1 = _h0_del(tmp_path, f"{KEEP}\n{DROP}\n")  # only the blank line goes
-    assert h1.added() == {RENDERED_KEY: []}
-    assert h1.removed() == {RENDERED_KEY: []}
-    r = _harbor(tmp_path, monkeypatch, [_snap(h1.render())])
-    rec = r.run("extract-elf", h1, stage="dispose", arm="B", rep=0)
-    assert rec["candidate_in_context"] is None
-    pc = rec["prompt_context"]
-    assert pc["in_context_check"] == "n/a_deletion_only"
-    assert pc["edits"][RENDERED_KEY]["in_context_check"] == "n/a_deletion_only"
-    # not audited, so the A/B never turns it into candidate_not_in_context
-    assert candidate_context([rec])["applies"] is False
 
 
 def test_package_deletion_only_edit_uses_the_same_check(tmp_path):

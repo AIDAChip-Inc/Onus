@@ -3,7 +3,7 @@ dataset (all refs minus the dataset's default exclusions) through the loop's own
 ``ExtDataset.oracle_check`` (the check the split stage runs). Writes OUT/oracle_<bench>.json in
 the ``--oracle-run`` format ({"attempts": [{"task_ref", "passed", "error"}]}) plus counts.
 
-    $PDRL_PY ~/pdrl/fleet/remote/oracle_all.py ext:verilogeval OUT [--workers 8]
+    $PDRL_PY ~/pdrl/fleet/remote/oracle_all.py ext:analogcoder OUT [--workers 8]
 
 Benchmarks whose grading is limited host-wide (adapters/ext.py GRADE_CONCURRENCY: SGAnalog's
 OpenMP ngspice decks time out under parallel load, AnalogCoder) use 1 worker whatever
@@ -12,7 +12,7 @@ host-wide slots, each grader with one OpenMP / BLAS thread (GRADER_THREAD_ENV), 
 parallel tries grades. ``--compare-to FILE`` (an earlier oracle file, e.g. the serial pass)
 records and prints whether every task's verdict is identical:
 
-    oracle_all.py ext:sganalog OUT/grade_parallel --grade-slots 32 --compare-to OUT/oracle_sganalog.json
+    oracle_all.py ext:analogcoder OUT/grade_parallel --grade-slots 32 --compare-to OUT/oracle_analogcoder.json
     -> {"...", "verdicts_identical": true, "verdict_diff": []}
 """
 

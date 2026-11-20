@@ -116,22 +116,6 @@ def test_ext_run_reserves_budget_plus_one_call(tmp_path):
     assert seen == [pytest.approx(0.75 + call_bound_usd(OPUS, EXT_MAX_OUTPUT_TOKENS))]
 
 
-def test_tb_run_without_output_cap_is_refused_and_reserves_the_bound(tmp_path):
-    from pdrl_loop.adapters.tb import HarborRunner
-
-    g = CostGuard(50.0, tmp_path / "l.jsonl")
-    cfg = {"run_ceiling_usd": 2.0, "model": OPUS, "work_root": str(tmp_path)}
-    r = HarborRunner(None, tmp_path, g, cfg)
-    r.build_cmd = lambda *a, **k: []  # type: ignore[method-assign]
-    with pytest.raises(CapUnenforceable):
-        r.run("t1", None, stage="h0", arm="H0", rep=0)
-    cfg["max_output_tokens"] = 128000
-    seen = _capture_reserve(g)
-    with pytest.raises(_Stop):
-        r.run("t1", None, stage="h0", arm="H0", rep=0)
-    assert seen == [pytest.approx(2.0 + call_bound_usd(OPUS, 128000))]
-
-
 def test_proxy_metered_usd_reads_past_the_offset(tmp_path):
     from pdrl_loop.adapters.ext import proxy_metered_usd
 
