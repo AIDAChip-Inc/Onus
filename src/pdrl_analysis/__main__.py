@@ -59,23 +59,33 @@ def main(argv=None) -> int:
         synthetic.write()
         print(f"wrote {synthetic.PAIRS} and {synthetic.EXPECTED}")
         return 0
+    if args.n_boot is not None and args.n_boot < 1:  # 0 is not "use the default"
+        print("error: --n-boot must be >= 1", file=sys.stderr)
+        return 2
+    if args.cmd == "false-win" and args.n_sim < 1:
+        print("error: --n-sim must be >= 1", file=sys.stderr)
+        return 2
     try:
         data = load_pairs(args.pairs)
     except (OSError, ValueError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
     if args.cmd == "analyse":
-        _emit(analyse(data, n_boot=args.n_boot or N_BOOT, seed=args.seed, tolerance=args.tolerance), args.out)
+        n_boot = N_BOOT if args.n_boot is None else args.n_boot
+        _emit(analyse(data, n_boot=n_boot, seed=args.seed, tolerance=args.tolerance), args.out)
         return 0
     ks = tuple(int(x) for x in args.ks.split(",") if x.strip())
     power = args.power_on.strip()
+    # the experiments --power-on accepted names are the ones `analyse` accepts with the same
+    # flags, and the power part re-reads their real data at that same bootstrap count
+    sel_boot = N_BOOT if args.n_boot is None else args.n_boot
     if power == "accepted":
-        ids = analyse(data, seed=args.seed, tolerance=args.tolerance)["accepted"]
+        ids = analyse(data, n_boot=sel_boot, seed=args.seed, tolerance=args.tolerance)["accepted"]
     else:
         ids = [x.strip() for x in power.split(",") if x.strip()]
     res = false_win_study(
-        data, n_sim=args.n_sim, n_boot=args.n_boot or 1000, ks=ks, seed=args.seed,
-        tolerance=args.tolerance, power_on=ids,
+        data, n_sim=args.n_sim, n_boot=1000 if args.n_boot is None else args.n_boot, ks=ks,
+        seed=args.seed, tolerance=args.tolerance, power_on=ids, power_n_boot=sel_boot,
     )  # fmt: skip
     _emit(res, args.out)
     return 0

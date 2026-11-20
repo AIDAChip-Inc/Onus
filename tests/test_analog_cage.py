@@ -69,7 +69,7 @@ def test_needs_and_config(env):
 
 def test_spiceinit_matches_grader():
     pytest.importorskip("benchmarks.sganalog")
-    assert at.grader_spiceinit() == at.SPICEINIT_FALLBACK == at.spiceinit_text()
+    assert at.SPICEINIT_FALLBACK == at.spiceinit_text()
 
 
 def test_ro_bind_map(env):

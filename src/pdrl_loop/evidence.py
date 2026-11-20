@@ -5,8 +5,8 @@ transcript; the benchmark grader finds it by comparing netlists. Run sganalog-15
 (2026-11-12) showed every jury seat failing calibration on transcripts alone (catch rates
 4/8, 2/8, 3/8), so no finding, no fixer and no A/B.
 
-What: for each run the jury reads, the adapter renders what its grader found wrong (SGAnalog: the
-devices and net connections that differ from the reference, ``pdrl_bench.sganalog.diagnose``;
+What: for each run the jury reads, the adapter renders what its grader found wrong (a transcription task:
+the devices and net connections that differ from the reference, rendered by the adapter;
 other benchmarks: the grader's own failure output, e.g. a test log tail, ``generic``). It is
 appended to that run's block AFTER the transcript, labelled as grader output, in calibration,
 mining and the in-house confirm alike (``attach``). The transcript itself is still stripped of

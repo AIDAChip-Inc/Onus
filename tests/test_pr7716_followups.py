@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 
-from pdrl_loop.adapters.ext import DEFAULT_SLICE, PROXY_SEP, target_of
 from pdrl_loop.jury import agree
 from pdrl_loop.llm import FakeLLM
 from pdrl_loop.loop import Loop
@@ -201,31 +200,4 @@ def test_pinned_dataset_short_label_and_footnote(tmp_path):
     assert "| tb:terminal-bench-2-1 | tbstub-1-abcdef0 |" in md
 
 
-# ---- 3) CVDP candidate slice --------------------------------------------------------------
-def test_cvdp_slice_fits_smoke_v2_with_oracle_valid_targets():
-    """smoke_v2 needs 3 val + 3 test + up to 6 screened search candidates + 1 protected = 13
-    distinct oracle-valid targets (3/3/3 + protected needs 10 at least). The slice lists only
-    targets with an oracle-passing proxy donor in the recorded $0 oracle and no known defect."""
-    from pdrl_loop.adapters.ext import CVDP_ORACLE_RECORD, known_upstream_defects
 
-    spec = DEFAULT_SLICE["cvdp"]
-    assert spec["set"] == "proxy"
-    refs = spec["task_refs"]
-    assert all(PROXY_SEP not in r for r in refs) and len(refs) == len(set(refs))
-    defects = set(known_upstream_defects("cvdp")) if _benchmarks_importable() else set()
-    usable = [r for r in refs if target_of(r) not in defects]
-    assert len(usable) >= 13
-    # every listed target passed the recorded oracle with at least one donor
-    rec = CVDP_ORACLE_RECORD
-    assert set(refs) <= set(rec["targets_with_pass"]), sorted(
-        set(refs) - set(rec["targets_with_pass"])
-    )
-    assert rec["why"] and rec["source"]
-
-
-def _benchmarks_importable() -> bool:
-    try:
-        import pdrl_bench.cvdp.metrics  # noqa: F401
-    except ImportError:
-        return False
-    return True

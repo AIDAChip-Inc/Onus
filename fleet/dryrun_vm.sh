@@ -3,7 +3,7 @@
 # real launch_run / follow_run path, into a SEPARATE dry-run store so fake runs never mix with
 # paid ones: Mac $PDRL_STORE/_dryrun_vm/<run_id>, VM /srv/pdrl-runs/_dryrun_vm/<run_id>.
 # Fleet state (keys, VM records) stays in the paid store's _fleet_state.
-#   bash dryrun_vm.sh eda|tb
+#   bash dryrun_vm.sh eda
 #   PDRL_ORACLE_DIR=<VM dir with oracle_<bench>.json from remote/oracle_all.py>  (optional, eda)
 # AnalogCoder p23/p24 are excluded by default (src/pdrl_loop/adapters/exclusions.json).
 set -uo pipefail
@@ -14,7 +14,6 @@ export PDRL_FLEET_STORE="$PAID_STORE/_fleet" PDRL_EXT_SRC="${PDRL_EXT_SRC:-$PAID
 export PDRL_STORE="$PAID_STORE/_dryrun_vm"
 export PDRL_REMOTE_RUNS="/srv/pdrl-runs/_dryrun_vm"
 LOG="$PDRL_STORE/_logs"; mkdir -p "$LOG"
-TB_POOL=fix-git,prove-plus-comm,cobol-modernization,regex-log,log-summary-date-ranges,overfull-hbox
 one() {  # vm adapter [run args...]
   local vm="$1" ad="$2"; shift 2
   local tag rid frc try
@@ -31,9 +30,8 @@ one() {  # vm adapter [run args...]
   echo "$(date -u +%FT%TZ) follow rc=$frc $rid status=$(jq -r .status "$PDRL_STORE/$rid/manifest.json" 2>/dev/null) stages=$(jq -c .stages_done "$PDRL_STORE/$rid/manifest.json" 2>/dev/null)"
 }
 case "${1:-}" in
-  eda) for b in verilogeval rtllm cvdp sganalog analogcoder; do
+  eda) for b in analogcoder; do
          one pdrl-eda "ext:$b" ${PDRL_ORACLE_DIR:+--oracle-run "$PDRL_ORACLE_DIR/oracle_$b.json"}
        done ;;
-  tb)  one pdrl-tb tb:terminal-bench/terminal-bench-2-1 --model claude-opus-4-8 --task-pool "$TB_POOL" --stage-routes dispose=direct ;;
-  *)   echo "usage: bash dryrun_vm.sh eda|tb" >&2; exit 2 ;;
+  *)   echo "usage: bash dryrun_vm.sh eda" >&2; exit 2 ;;
 esac

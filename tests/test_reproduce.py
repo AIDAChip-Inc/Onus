@@ -1,6 +1,6 @@
 """scripts/reproduce.py: every published record has a $0 regeneration that matches the
-published numbers, a changed record is caught, a missing tool is a SKIP (never a pass), and
-`list` covers every shipped config with the hash its pre-registration really has."""
+published numbers, a changed record is caught, a check that needs a VM is a SKIP (never a
+pass), and `list` covers every shipped config with the hash its pre-registration really has."""
 
 from __future__ import annotations
 
@@ -22,8 +22,7 @@ rp = importlib.util.module_from_spec(_spec)
 sys.modules["pdrl_reproduce"] = rp
 _spec.loader.exec_module(rp)
 
-RECORD_CHECKS = ["analogcoder", "screen_cvdp_sganalog", "screen_rtlv", "screen_field",
-                 "screen_field_faithful", "oracle_records", "preregs", "analysis_example"]  # fmt: skip
+RECORD_CHECKS = ["analogcoder", "oracle_records", "preregs", "analysis_example"]
 
 
 def _run(name, capsys):
@@ -65,13 +64,8 @@ def _copy_results(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "check, rel, old, new",
     [
-        ("screen_rtlv", "screen_rtlv_2026-11-18/rtlv_tries.csv", "rtl_uart_rx,1,1,", "rtl_uart_rx,1,0,"),
-        ("screen_field", "screen_field_2026-11-18/README.md", "45 / 45", "44 / 45"),
-        ("screen_field_faithful", "screen_field_faithful_2026-11-18/README.md", "| 0 / 5 | 0 / 5 |", "| 1 / 5 | 0 / 5 |"),
-        ("screen_cvdp_sganalog", "screen_cvdp_sganalog_2026-11-11/summary.json", '"tries_passed": 123', '"tries_passed": 124'),
-        ("screen_cvdp_sganalog", "screen_cvdp_sganalog_2026-11-11/sganalog_tries.csv", "sz000,1,1,0,", "sz000,1,0,0,"),
-        ("oracle_records", "oracle_2026-11-11/README.md", "| 156 | 152 | 4 |", "| 156 | 153 | 3 |"),
-        ("oracle_records", "oracle_2026-11-13/README.md", "14 checked, 14 passed", "15 checked, 15 passed"),
+        ("oracle_records", "oracle_2026-11-11/README.md", "| 22 | 19 | p18, p19, p20 |", "| 22 | 20 | p18, p19 |"),
+        ("oracle_records", "oracle_2026-11-11/oracle_analogcoder.json", '"n_pass": 19', '"n_pass": 20'),
         ("analogcoder", "analogcoder_2026-11-11/runs.csv", None, None),
     ],
 )
@@ -93,35 +87,15 @@ def test_a_changed_record_is_caught(check, rel, old, new, tmp_path, monkeypatch,
     assert rep.count("FAIL") >= 1
 
 
-def test_missing_tool_is_a_skip_not_a_pass(monkeypatch, capsys):
-    calls = []
-
-    def fake_plan(config, adapter, cap, store, extra=(), real_dataset=False):
-        calls.append(adapter)
-        return 0, "oracle: 8 valid (oracle_check_now); failed: none; excluded: none\n", ""
-
-    monkeypatch.setattr(rp, "_plan", fake_plan)
-    monkeypatch.setattr(rp.shutil, "which", lambda t: None if t in ("iverilog", "vvp") else "/usr/bin/" + t)
-    rep = _run("local_oracles", capsys)
-    assert calls == ["ext:field"]
-    by = {w: (s, m) for s, w, m in rep.rows}
-    assert by["oracle ext:rtlv"][0] == "SKIP" and "iverilog" in by["oracle ext:rtlv"][1]
-    assert by["oracle ext:field"][0] == "PASS"
-    assert by["oracle sganalog"][0] == "SKIP" and "verify" in by["oracle sganalog"][1]
-    assert rep.count("FAIL") == 0
-
-
-def test_local_oracle_with_a_failing_reference_fails(monkeypatch, capsys):
-    out = "oracle: 3 valid (oracle_check_now); failed: tb_spi_master; excluded: none\n"
-    monkeypatch.setattr(rp, "_plan", lambda *a, **k: (0, out, ""))
-    monkeypatch.setattr(rp.shutil, "which", lambda t: "/usr/bin/" + t)
-    rep = _run("local_oracles", capsys)
-    assert {w for s, w, _m in rep.rows if s == "FAIL"} == {"oracle ext:rtlv", "oracle ext:field"}
+def test_a_check_that_needs_a_vm_is_a_skip_not_a_pass(capsys):
+    rep = _run("remote_oracles", capsys)
+    assert [s for s, _w, _m in rep.rows] == ["SKIP"]
+    assert "verify" in rep.rows[0][2]
 
 
 def test_check_exit_codes(monkeypatch, capsys):
     assert rp.main(["check", "--only", "nope"]) == 2
-    assert rp.main(["check", "--only", "preregs", "--only", "screen_rtlv"]) == 0
+    assert rp.main(["check", "--only", "preregs", "--only", "oracle_records"]) == 0
     out = capsys.readouterr().out
     assert "0 failed" in out and "== plans" not in out
 
@@ -148,6 +122,7 @@ def test_list_covers_every_config_with_true_hashes(capsys):
     shipped = {p.stem for p in rp.CONFIGS.glob("*.json")}
     # full_analogcoder is the older AnalogCoder-only form of full_claude (docs/experiments.md)
     assert shipped - {e["config"] for e in exps} == {"full_analogcoder"}
+    assert {e["benchmark"] for e in exps} == {"all", "analogcoder"}
     for e in exps:
         assert e["cost"] in ("$0", "paid", "$0 model; VM time")
         if e["cost"] == "paid":
@@ -158,29 +133,16 @@ def test_list_covers_every_config_with_true_hashes(capsys):
             got = hashlib.sha256((REPO / e["prereg_path"]).read_bytes()).hexdigest()
             assert got == e["prereg_sha256"] == e["prereg"]
     by = {e["id"]: e for e in exps}
-    assert by["paper-sganalog"]["prereg"] == "DRAFT, not pinned"
     assert by["paper-analogcoder"]["prereg"].startswith("42a148b822b3")
-    assert by["screen-cvdp"]["prereg"] == "none" and by["regenerate-published"]["cost"] == "$0"
+    assert by["screen-analogcoder"]["prereg"] == "none" and by["regenerate-published"]["cost"] == "$0"
     # the caps and spends quoted in the list are the catalogue's
     doc = (REPO / "docs" / "experiments.md").read_text()
-    assert "| 120 | $50.32 |" in doc and "| $13.36 measured | 45 |" in doc and "| $34-58 | 65 |" in doc
+    assert "| 120 | $50.32 |" in doc and "| $36-92 | 105 |" in doc
     assert rp.main(["list"]) == 0
     text = capsys.readouterr().out
     assert "paper_analogcoder_claude  42a148b822b3" in text and "$0 plan:" in text
     assert rp.main(["list", "--json"]) == 0
     assert len(json.loads(capsys.readouterr().out)) == len(exps)
-
-
-def test_field_cost_estimates_match_the_measured_screens():
-    """ext:field estimates were about 5x the measured cost ($0.30 vs $0.054-0.071 per try)."""
-    xs = rp._rows(REPO / "results/screen_field_faithful_2026-11-18/field_faithful_tries.csv")
-    cost = [float(x["cost_usd"]) for x in xs]
-    for name in ("screen_claude", "full_claude"):
-        c = json.loads((rp.CONFIGS / f"{name}.json").read_text())
-        est = c["est_run_usd"]["ext:field"]
-        lo, hi = (float(x) for x in c["est_run_usd_range"]["ext:field"].split(","))
-        assert abs(est - sum(cost) / len(cost)) < 0.01, name
-        assert lo <= est <= hi and max(cost) <= hi <= 2 * max(cost), name
 
 
 def test_entry_script(tmp_path):
@@ -190,6 +152,6 @@ def test_entry_script(tmp_path):
     p = subprocess.run(["bash", str(sh)], capture_output=True, text=True, env=env)
     assert p.returncode == 2 and "reproduce.sh check" in p.stdout
     p = subprocess.run(["bash", str(sh), "list"], capture_output=True, text=True, env=env, cwd=tmp_path)
-    assert p.returncode == 0 and "functional-swebench" in p.stdout
-    p = subprocess.run(["bash", str(sh), "check", "--only", "screen_rtlv"], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert p.returncode == 0 and "paper-analogcoder" in p.stdout
+    p = subprocess.run(["bash", str(sh), "check", "--only", "oracle_records"], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert p.returncode == 0 and "0 failed" in p.stdout

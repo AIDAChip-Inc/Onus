@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create the smoke fleet: pdrl-eda (n2-standard-16) + pdrl-tb (n2-standard-8), 100 GB pd-ssd,
+# Create the fleet: pdrl-eda (n2-standard-16), 100 GB pd-ssd,
 # on-demand, trying us-west1 zones in order until one has capacity.
 set -uo pipefail
 F="$(dirname "$0")"
@@ -11,4 +11,3 @@ mk() {  # name kind type
   return 1
 }
 mk pdrl-eda eda n2-standard-16 || exit 1
-mk pdrl-tb tb n2-standard-8 || exit 1

@@ -26,7 +26,7 @@ GROUPS = {
     "tracking": selftest_v2.tracking_tests,
     "loop": selftest_v2.loop_tests,
     "guard": selftest_v2.guard_tests,
-    "tb": selftest_v2.tb_tests,
+    "hygiene": selftest_v2.hygiene_tests,
 }
 
 

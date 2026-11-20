@@ -78,7 +78,7 @@ def pairs_csv() -> str:
 def expected(pairs_path: Path = PAIRS) -> dict:
     data = load_pairs(pairs_path)
     res = analyse(data, n_boot=N_BOOT)
-    fw = false_win_study(data, power_on=res["accepted"], **FALSE_WIN)
+    fw = false_win_study(data, power_on=res["accepted"], power_n_boot=N_BOOT, **FALSE_WIN)
     return {"analyse": res, "false_win": fw}
 
 

@@ -5,17 +5,13 @@ SGAnalog grading concurrency and reference-cache rule. No dataset, no model, no 
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
-import types
 from pathlib import Path
 
 import pytest
 
 from pdrl_loop import cli
 from pdrl_loop.adapters import save_transcripts
-from pdrl_loop.adapters.ext import GRADE_CONCURRENCY
 from pdrl_loop.cost import CapExceeded, CostGuard
 from pdrl_loop.loop import Loop
 from pdrl_loop.results import (
@@ -27,8 +23,6 @@ from pdrl_loop.results import (
 from pdrl_loop.tests.selftest_v2 import _cfg, _StubDS
 from pdrl_loop.tracking import Tracker
 from pdrl_loop.util import read_jsonl
-
-SGANALOG = Path(__file__).resolve().parents[1] / "src" / "pdrl_bench" / "sganalog"
 
 
 class _PaidStub(_StubDS):
@@ -356,33 +350,3 @@ def test_verify_run_flags_repeated_final_runs(tmp_path):
 
 
 # ---- 2) SGAnalog grading ------------------------------------------------------------------
-def test_sganalog_grading_serialised():
-    assert GRADE_CONCURRENCY["sganalog"] == 1 and GRADE_CONCURRENCY["analogcoder"] == 1
-
-
-@pytest.fixture
-def sg_grader(monkeypatch):
-    for name in ("rubric", "vlm_compare", "vlm_eval"):
-        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
-    spec = importlib.util.spec_from_file_location("_sg_grader", SGANALOG / "_grader.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_sganalog_timed_out_reference_never_cached(sg_grader, tmp_path):
-    g = sg_grader
-    cache = tmp_path / "cache" / "sz000-abc.json"
-    assert g.ref_cache_put(cache, {"rc": g.TIMEOUT_RC, "converged": False}, {}) is False
-    assert not cache.exists() and g.ref_cache_get(cache) is None
-    # a deterministic non-convergence or a pass is cached
-    assert g.ref_cache_put(cache, {"rc": 0, "converged": True}, {"m": 1})
-    assert g.ref_cache_get(cache)["metrics"] == {"m": 1}
-    # an entry poisoned by an older grader is ignored (re-simulated) but NOT deleted on read: a
-    # concurrent job may be reading it or may just have replaced it; a good put overwrites it
-    cache.write_text(
-        json.dumps({"ref": {"rc": 124, "converged": False}, "metrics": {}})
-    )
-    assert g.ref_cache_get(cache) is None and cache.exists()
-    assert g.ref_cache_put(cache, {"rc": 0, "converged": True}, {"m": 2})
-    assert g.ref_cache_get(cache)["metrics"] == {"m": 2}

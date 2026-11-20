@@ -6,7 +6,6 @@ No dataset, no model, no network."""
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -520,68 +519,6 @@ def test_functional_split_and_counts_are_shared_with_the_dry_run():
 REPO = Path(__file__).resolve().parents[1]
 
 
-def _plan(tmp_path, monkeypatch, capsys, *extra):
-    from pdrl_loop import cli
-
-    def no_dataset(*_a, **_k):
-        raise FileNotFoundError("no benchmark clone here")
-
-    monkeypatch.setattr("pdrl_loop.adapters.make_dataset", no_dataset)
-    argv = ["run", "--adapter", "ext:sganalog", "--config", "functional_sganalog_one", "--cap-usd", "160",
-            "--dry-run", "--runs-root", str(tmp_path / "store"),
-            "--oracle-run", str(REPO / "results/oracle_2026-11-11/oracle_sganalog.json"), *extra]
-    rc = cli.main(argv)
-    return rc, capsys.readouterr()
-
-
-def test_functional_config_plan_without_an_upstream_checkout(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "nothing"))
-    rc, io = _plan(tmp_path, monkeypatch, capsys)
-    assert rc == 0, io.err
-    assert "task vlm040" in io.out and "NOTE control candidates not listed" in io.out
-    pl = json.loads(next((tmp_path / "store").rglob("plan.json")).read_text())
-    w = pl["estimate"]["worst"]
-    # search, calibration, control qualification, fail-first screen (4 findings x 12 x k 3),
-    # A/B (4 x 2 x (4 variants + vlm040 + 3 controls) x k_ab 5), A/A + sham, final
-    assert w["n_agent_runs"] == 8 + 14 + 15 + 144 + 320 + 140 + 10
-    assert pl["final_reserve_usd"] > 0 and w["cap_needed_high"] > w["usd_high"]
-
-
-def test_functional_config_is_pinned_and_loads_its_object():
-    import hashlib
-
-    from pdrl_loop import cli
-
-    d = json.loads((REPO / "src/pdrl_loop/configs/functional_sganalog_one.json").read_text())
-    assert hashlib.sha256((REPO / d["prereg_path"]).read_bytes()).hexdigest() == d["prereg_sha256"]
-    valid = {k for k in d if not k.startswith("_")}
-    cfg = cli.load_config("functional_sganalog_one", valid, adapter="ext:sganalog")
-    assert cfg["full_method"]["task"] == "vlm040" and "by_task" in cfg["prior_h0"]
-    assert "Split mode: functional (in-sample, no claim)" in (REPO / d["prereg_path"]).read_text()
-
-
-def test_functional_config_targets_a_sometimes_fail_task_with_a_calibration_set_that_can_calibrate():
-    """The retarget to vlm040 (prereg section 6): the task both passed and failed in the prior
-    record; the calibration set holds neither sometimes-fail task nor a same-family control, and
-    has at least min_fail always-fail and min_pass always-pass tasks."""
-    d = json.loads((REPO / "src/pdrl_loop/configs/functional_sganalog_one.json").read_text())
-    ph = d["prior_h0"]["ext:sganalog"]
-    assert ph["only_runs"] == ["sganalog-12-e34d752", "sganalog-14-4854c4d"]
-    bt, fm = ph["by_task"], d["full_method"]
-    assert bt[fm["task"]] == {"n": 7, "passes": 3}
-    cal = fm["calibration"]["tasks"]
-    assert len(cal) == len(set(cal)) and not {"vlm040", "vlm050", "vlm043", "vlm021", "vlm001"} & set(cal)
-    fails = [t for t in cal if bt[t]["passes"] == 0]
-    passes = [t for t in cal if bt[t]["passes"] == bt[t]["n"]]
-    assert len(fails) + len(passes) == len(cal)
-    assert len(fails) >= fm["calibration"]["min_fail"] and len(passes) >= fm["calibration"]["min_pass"]
-    assert "History: the first registration (vlm043)" in (REPO / d["prereg_path"]).read_text()
-    want = fm["controls"]["expect_candidates"]
-    assert want[:2] == ["vlm021", "vlm001"] and len(want) == fm["controls"]["n_candidates"]
-    assert all(bt[t]["passes"] == bt[t]["n"] for t in want) and not set(want) & set(cal)
-    assert "`controls.expect_candidates`" in (REPO / d["prereg_path"]).read_text()
-
-
 def test_functional_split_refuses_control_candidates_other_than_the_registered_ones():
     ds = _FullStub()
     cal = [f"K{i}" for i in range(1, 7)]
@@ -614,23 +551,6 @@ def test_plan_without_features_names_every_calibration_problem(tmp_path, monkeyp
         plan_full.functional_plan(argparse.Namespace(adapter="ext:sganalog"), cfg, None, ["vlm040"],
                                   {"source": "test"}, lo=0.1, hi=0.2, call=0.5)
     assert "not oracle-valid here: ['nope1']" in str(ei.value) and "includes the functional task" in str(ei.value)
-
-
-def test_plan_features_refuse_a_clone_not_at_the_pinned_commit(tmp_path, monkeypatch):
-    import shutil
-
-    from pdrl_loop import plan_full
-
-    up = tmp_path / "root" / "src" / "sganalog"
-    (up / "eval" / "vlm").mkdir(parents=True)
-    (up / "eval" / "vlm" / "tasks.jsonl").write_text("")
-    git = shutil.which("git")
-    for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "stale"]):
-        subprocess.run([git, *args], cwd=up, check=True, capture_output=True)
-    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "root"))
-    with pytest.raises(ValueError, match="not the pinned"):
-        plan_full._UpstreamFeatures("ext:sganalog")
 
 
 def test_functional_plan_refuses_when_the_drawn_controls_are_not_the_registered_ones(tmp_path, monkeypatch):
@@ -721,13 +641,6 @@ def test_cli_refuses_full_method_with_an_h0_screened_search(tmp_path, capsys):
     rc = cli.main(["run", "--adapter", "ext:sganalog", "--full-method", '{"task": "x"}',
                    "--search-from-h0-fails", "--cap-usd", "1", "--dry-run", "--runs-root", str(tmp_path)])
     assert rc == 2 and "search_from_h0_fails" in capsys.readouterr().err
-
-
-def test_dry_run_refuses_a_task_that_is_not_oracle_valid(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("EXT_BENCH_ROOT", str(tmp_path / "nothing"))
-    rc, io = _plan(tmp_path, monkeypatch, capsys, "--full-method",
-                   json.dumps({**json.loads(json.dumps(FM)), "task": "vlm999"}))
-    assert rc == 2 and "refused: functional task 'vlm999' is not oracle-valid" in io.err
 
 
 def test_core_sganalog_results_gain_no_per_kind_block(tmp_path):

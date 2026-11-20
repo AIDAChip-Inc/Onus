@@ -115,7 +115,6 @@ def test_create_fleet_cleans_the_failed_zone_before_the_next(tmp_path):
     deletes = [c for c in calls if "instances delete" in c]
     assert len(deletes) == 1 and "pdrl-eda --zone us-west1-b" in deletes[0], calls
     assert "CREATED pdrl-eda in us-west1-a" in p.stdout
-    assert "CREATED pdrl-tb in us-west1-b" in p.stdout
 
 
 @pytest.mark.parametrize(

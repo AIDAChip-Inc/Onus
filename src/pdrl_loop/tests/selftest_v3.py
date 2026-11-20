@@ -10,7 +10,6 @@ import io
 import json
 import re
 import shutil
-import subprocess
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -704,131 +703,6 @@ def config_tests(res, tmp: Path):
         _check("config: unknown option refused", True, res)
 
 
-def tb_pin_tests(res, tmp: Path, monkeypatch_env=None):
-    import os
-
-    from pdrl_loop import cli
-    from pdrl_loop.results import load_tb_pin, run_results, tb_refs_seen
-
-    pin = load_tb_pin()
-    _check(
-        "tb pin: exact dataset digest + harbor version, spec = dataset@digest",
-        re.fullmatch(r"sha256:[0-9a-f]{64}", pin["ref"])
-        and pin["spec"] == f"{pin['dataset']}@{pin['ref']}"
-        and pin["harbor_version"] == "0.25.0"
-        and "latest" not in pin["spec"],
-        res,
-    )
-    old = os.environ.get("PDRL_TB_PIN_STATUS")
-    os.environ["PDRL_TB_PIN_STATUS"] = str(tmp / "no-status.json")
-    try:
-        ad, rec, err = cli.resolve_tb(
-            "tb", allow_unpinned=False, fake=False, detected="0.25.0"
-        )
-        _check(
-            "tb pin: 'tb' resolves to the pinned spec",
-            ad == f"tb:{pin['spec']}" and rec["pinned"] and not err,
-            res,
-        )
-        _, _, e2 = cli.resolve_tb(
-            "tb:terminal-bench/terminal-bench-2-1@latest",
-            allow_unpinned=False,
-            fake=True,
-            detected=None,
-        )
-        _, _, e3 = cli.resolve_tb(
-            "tb", allow_unpinned=False, fake=False, detected="0.26.0"
-        )
-        _, _, e4 = cli.resolve_tb(
-            "tb", allow_unpinned=False, fake=True, detected="0.26.0"
-        )
-        _check(
-            "tb pin: @latest refused; other harbor refused for paid runs only",
-            e2 and e3 and not e4,
-            res,
-        )
-        st = tmp / "status.json"
-        st.write_text(
-            json.dumps(
-                {"spec_accepted": False, "ref": pin["ref"], "use": pin["dataset"]}
-            )
-        )
-        os.environ["PDRL_TB_PIN_STATUS"] = str(st)
-        ad5, rec5, e5 = cli.resolve_tb(
-            "tb", allow_unpinned=False, fake=False, detected="0.25.0"
-        )
-        _check(
-            "tb pin: harbor without @digest support -> bare name, pinned via per-job digest check",
-            ad5 == f"tb:{pin['dataset']}"
-            and rec5["pinned_via"] == "digest-check"
-            and not e5,
-            res,
-        )
-    finally:
-        if old is None:
-            os.environ.pop("PDRL_TB_PIN_STATUS", None)
-        else:
-            os.environ["PDRL_TB_PIN_STATUS"] = old
-    jd = tmp / "tbrun" / "work" / "jobs" / "j1"
-    jd.mkdir(parents=True)
-    (jd / "config.json").write_text(
-        json.dumps({"datasets": [{"name": pin["dataset"], "ref": pin["ref"]}]})
-    )
-    (tmp / "tbrun" / "runs.jsonl").write_text("")
-    cfg = {"n_boot": 10, "seed": 1, "model": "m", "effort": "high"}
-    ok = run_results(
-        tmp / "tbrun",
-        cfg=cfg,
-        state={},
-        dataset="tb",
-        spent_usd=0,
-        fake=False,
-        kind="tb",
-    )
-    (tmp / "tbrun" / "work" / "jobs" / "j2").mkdir()
-    (tmp / "tbrun" / "work" / "jobs" / "j2" / "config.json").write_text(
-        json.dumps(
-            {"datasets": [{"name": pin["dataset"], "ref": "sha256:" + "0" * 64}]}
-        )
-    )
-    bad = run_results(
-        tmp / "tbrun",
-        cfg=cfg,
-        state={},
-        dataset="tb",
-        spent_usd=0,
-        fake=False,
-        kind="tb",
-    )
-    _check(
-        "tb pin: the results stage checks every job's recorded digest against the pin",
-        ok["tb_pin_check"]["ok"] is True
-        and bad["tb_pin_check"]["ok"] is False
-        and len(tb_refs_seen(tmp / "tbrun")) == 2,
-        res,
-    )
-    remote = Path(cli.__file__).resolve().parents[2] / "fleet" / "remote"
-    txt = {n: (remote / n).read_text() for n in ("provision_tb.sh", "tb_oracle.sh")}
-    _check(
-        "tb pin: provision + oracle scripts read tb_pin.json, never @latest or a hard-coded dataset",
-        all(
-            "tb_pin.json" in t and "@latest" not in t and "terminal-bench-2-1" not in t
-            for t in txt.values()
-        )
-        and "pin_ok" in txt["tb_oracle.sh"],
-        res,
-    )
-    if shutil.which("bash"):
-        _check(
-            "tb pin: scripts parse (bash -n)",
-            all(
-                subprocess.run(["bash", "-n", str(remote / n)]).returncode == 0
-                for n in txt
-            ),
-            res,
-        )
-
-
 def placeholder_tests(res, tmp: Path):
     from pdrl_loop import util
     from pdrl_loop.sandbox import cage_exec, linux_cage
@@ -861,7 +735,6 @@ def run_v3(res, tmp: Path):
         summary_tests,
         prior_tests,
         config_tests,
-        tb_pin_tests,
         placeholder_tests,
     ):
         try:

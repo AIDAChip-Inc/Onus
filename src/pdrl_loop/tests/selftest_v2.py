@@ -1,6 +1,6 @@
 """$0 self-checks added for the GCP smoke (0.2.0): Linux cage (pure parts + the host-side
 egress proxy and in-cage forwarder, which run on any POSIX host), tracking contract,
-clean halts, H0-failure search split, TB command flags. No dataset, no paid call; the
+clean halts, H0-failure search split, adapter hygiene. No dataset, no paid call; the
 only network use is loopback."""
 
 from __future__ import annotations
@@ -95,13 +95,7 @@ def sandbox_tests(res, tmp: Path):
     # RTLLM grade cage: the repo's own seatbelt text (``SANDBOX_EXEC -p``) -> bubblewrap, gdir only, no net
     gd = tmp / "srv" / "run" / "oracle" / "JC" / "_rtllm_grade"
     gd.mkdir(parents=True, exist_ok=True)
-    try:
-        from pdrl_bench.rtllm.adapter import grade_cage_profile
-
-        sbpl = grade_cage_profile(gd)
-    except (
-        ImportError
-    ):  # no grader module importable: the same shape
+    if True:  # the RTLLM grade-cage profile shape (the adapter is not in this repository)
         sbpl = (
             '(version 1)\n(allow default)\n(deny file-read* file-write*\n  (subpath "/x/ext")\n)\n'
             f'(allow file-read* file-write* (subpath "{gd.resolve()}"))\n(deny network*)\n'
@@ -443,7 +437,7 @@ def tracking_tests(res, tmp: Path):
     _check(
         "tracking: dataset slugs",
         tr.dataset_slug("ext:verilogeval") == "verilogeval"
-        and tr.dataset_slug("tb:terminal-bench/terminal-bench-2-1") == "terminal-bench",
+        and tr.dataset_slug("ext:analogcoder") == "analogcoder",
         res,
     )
     root = tmp / "runs"
@@ -826,102 +820,21 @@ def guard_tests(res, tmp: Path):
     )
 
 
-def tb_tests(res, tmp: Path):
-    from pdrl_loop.adapters import route_for
-    from pdrl_loop.adapters.tb import HarborRunner, TerminalBench, tb_id
-
-    _check(
-        "tb: bare ids get the terminal-bench/ prefix",
-        tb_id("fix-git") == "terminal-bench/fix-git" and tb_id("org/x") == "org/x",
-        res,
-    )
-    ds = TerminalBench("terminal-bench/terminal-bench-2-1")
-    ds.set_pool(["fix-git"])
-    from pdrl_loop.cost import CostGuard
-    from pdrl_loop.harness import Harness
-
-    h = Harness.create(tmp / "tbH0", system_prompt="", name="H0", start_harness={})
-    cfg = {
-        "run_ceiling_usd": 1.75,
-        "max_turns": 60,
-        "model": "claude-opus-4-8",
-        "effort": "high",
-        "claude_cli_version": "2.1.280",
-        "max_output_tokens": 128000,
-        "max_thinking_tokens": None,
-        "route": "direct",
-        "stage_routes": {"dispose": "openrouter"},
-        "work_root": str(tmp / "tbw"),
-        "timeout_s": 10,
-    }
-    hr = HarborRunner(ds, tmp / "tbo", CostGuard(1, tmp / "l.jsonl"), cfg)
-    cmd = hr.build_cmd("fix-git", h, job="j", jobs=tmp, route=route_for(cfg, "h0"))
-    j = " ".join(cmd)
-    _check(
-        "tb: harbor cmd pins CLI version, output cap, effort, prefixed id; no budget_tokens",
-        "-i terminal-bench/fix-git" in j
-        and "--ak version=2.1.280" in j
-        and "--ae CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000" in j
-        and "--effort high" in j
-        and "max_thinking_tokens" not in j,
-        res,
-    )
-    cmd2 = hr.build_cmd(
-        "fix-git", h, job="j", jobs=tmp, route=route_for(cfg, "dispose")
-    )
-    _check(
-        "tb: per-stage route (dispose via openrouter only)",
-        "--base-url" in cmd2 and "--base-url" not in cmd,
-        res,
-    )
+def hygiene_tests(res, tmp: Path):
     from pdrl_loop.adapters import ext
 
     _check(
-        "hygiene: SGAnalog sz008/sz009 excluded, AnalogCoder graded at concurrency 1",
-        ext.DEFAULT_EXCLUDE["sganalog"] == ["sz008", "sz009"]
-        and ext.GRADE_CONCURRENCY["analogcoder"] == 1,
-        res,
-    )
-    _check(
-        "hygiene: CVDP loads the 6 reading tasks plus the widened oracle-valid targets via the "
-        "proxy-oracle set; proxy refs map to their target",
-        ext.DEFAULT_SLICE["cvdp"]["set"] == "proxy"
-        and ext.DEFAULT_SLICE["cvdp"]["task_refs"][:6] == ext._CVDP_READING
-        and len(ext.DEFAULT_SLICE["cvdp"]["task_refs"]) == 32
-        and set(ext.DEFAULT_SLICE["cvdp"]["task_refs"])
-        <= set(ext.CVDP_ORACLE_RECORD["targets_with_pass"])
-        and ext.target_of("cvdp_copilot_gcd_0001@proxy:cvdp_copilot_gcd_0004")
-        == "cvdp_copilot_gcd_0001"
-        and ext.target_of("Prob001_zero") == "Prob001_zero",
-        res,
-    )
-    # cvdp-4-b91f1b7: sync_serial_communication_0001 (a known upstream defect: no prompt-faithful
-    # answer can pass) landed in val and made the A/B 0-vs-0 by construction.
-    kd = ext.known_upstream_defects("cvdp")
-    _check(
-        "hygiene: CVDP known upstream defects (sync_serial_communication_0001) are read from the repo",
-        "cvdp_copilot_sync_serial_communication_0001" in kd
+        "hygiene: AnalogCoder graded at concurrency 1; proxy refs map to their target",
+        ext.GRADE_CONCURRENCY["analogcoder"] == 1
+        and ext.target_of("t_0001@proxy:t_0004") == "t_0001"
+        and ext.target_of("p1") == "p1"
         and ext.known_upstream_defects("no_such_bench") == {},
-        res,
-    )
-    fake = type("D", (), {})()
-    fake._tasks = {
-        "cvdp_copilot_sync_serial_communication_0001@proxy:cvdp_copilot_sync_serial_communication_0052": 1,
-        "cvdp_copilot_gcd_0001@proxy:cvdp_copilot_gcd_0015": 1,
-    }
-    excl = sorted(r for r in fake._tasks if ext.target_of(r) in kd)
-    _check(
-        "hygiene: every proxy ref of a defect target is excluded, other targets kept",
-        excl
-        == [
-            "cvdp_copilot_sync_serial_communication_0001@proxy:cvdp_copilot_sync_serial_communication_0052"
-        ],
         res,
     )
 
 
 def run_v2(res, tmp: Path):
-    for fn in (sandbox_tests, tracking_tests, loop_tests, guard_tests, tb_tests):
+    for fn in (sandbox_tests, tracking_tests, loop_tests, guard_tests, hygiene_tests):
         try:
             fn(res, tmp)
         except Exception as exc:  # noqa: BLE001 - a crashing group is a failing check, not a crash

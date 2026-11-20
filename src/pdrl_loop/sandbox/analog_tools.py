@@ -11,7 +11,7 @@ What this module adds to the cage, per benchmark (``NEEDS``):
   bound read-only at the container paths the task decks use (``/foss/pdks``,
   ``/home/ttuser/pdk``; the set the SGAnalog grader rewrites), ``PDK_ROOT`` / ``PDK`` are
   set, and the cage's private ``$HOME/.spiceinit`` carries the SAME behaviour switches the
-  grader writes (``pdrl_bench.sganalog._grader.SPICEINIT``, the IIC-OSIC-TOOLS image's).
+  grader writes (``SPICEINIT_FALLBACK``, the IIC-OSIC-TOOLS image's).
 * ``ngspice``  -- the host ngspice-46 (``/usr/local``, visible through the read-only ``/``).
 * ``pyspice``  -- a pip-free tools venv with PySpice (``venv_tools_analog``: the grader
   venv's package pins) is the agent's Python, with the grader's ngspice-46 ``Note:``
@@ -50,7 +50,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
 #: Same set the SGAnalog grader rewrites (``_grader._PDK_PATHS``) minus ``$PDK_ROOT``.
 CONTAINER_PDK_ROOTS = ("/foss/pdks", "/home/ttuser/pdk")
 PDK_VARIANT = "sky130A"
-#: Mirrors ``pdrl_bench.sganalog._grader.SPICEINIT`` (import preferred, see ``spiceinit_text``).
+#: The ngspice behaviour switches of the IIC-OSIC-TOOLS image (the SGAnalog grader's ``SPICEINIT``).
 SPICEINIT_FALLBACK = "set ngbehavior=hsa\nset ng_nomodcheck\n"
 #: Env var overriding the analog tools venv (default ``$EXT_BENCH_ROOT/venv_tools_analog``).
 TOOLS_VENV_ENV = "PDRL_ANALOG_TOOLS_VENV"
@@ -142,31 +142,9 @@ def pdk_root() -> str:
     return os.path.realpath(os.path.expanduser(raw))
 
 
-def grader_spiceinit() -> str | None:
-    """``SPICEINIT`` read from the SGAnalog grader's SOURCE (``_grader.py`` imports its
-    sibling ``rubric`` as a top-level module, so it is not importable from the loop)."""
-    import ast
-
-    try:
-        import pdrl_bench.sganalog as sg
-
-        src = Path(sg.__file__).with_name("_grader.py").read_text()
-    except Exception:  # noqa: BLE001 - repo not on the path
-        return None
-    for node in ast.parse(src).body:
-        if isinstance(node, ast.Assign) and any(
-            getattr(t, "id", None) == "SPICEINIT" for t in node.targets
-        ):
-            try:
-                return str(ast.literal_eval(node.value))
-            except ValueError:
-                return None
-    return None
-
-
 def spiceinit_text() -> str:
     """The grader's ngspice behaviour switches (same text the grader writes per sim)."""
-    return grader_spiceinit() or SPICEINIT_FALLBACK
+    return SPICEINIT_FALLBACK
 
 
 def config(

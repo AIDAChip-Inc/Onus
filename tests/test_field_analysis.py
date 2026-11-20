@@ -175,3 +175,50 @@ def test_cli(tmp_path, capsys):
     assert sorted(fw["best_of_k"]) == ["1", "2"] and fw["power"]["n_experiments"] == 1
     assert cli.main(["example", "--check"]) == 0
     assert cli.main(["analyse", "--pairs", str(tmp_path / "missing.csv")]) == 2
+
+
+# ---- review fixes: reported simulation counts, --n-boot 0, --power-on bootstrap count ----------
+def test_each_part_reports_the_counts_it_really_ran():
+    res = false_win_study(_null_data(2), n_sim=40, n_boot=200, ks=(1,), power_on=["e0"], power_n_boot=300)
+    assert res["n_sim_per_experiment"] == 40 and res["n_boot"] == 200  # best_of_k's own
+    sh = res["split_half"]
+    assert sh["n_sim_per_experiment"] == 20 and sh["comparisons"] == 2 * sh["n_sim_per_experiment"]
+    assert sh["n_boot"] == 100
+    pw = res["power"]
+    assert (pw["n_sim_per_experiment"], pw["n_boot_replicates"], pw["n_boot_real_data"]) == (50, 100, 300)
+    with pytest.raises(ValueError):
+        false_win_study(_null_data(1), power_n_boot=0)
+
+
+def test_analysis_readme_states_the_example_counts():
+    text = " ".join((synthetic.HERE.parent / "README.md").read_text().split())
+    fw = json.loads(synthetic.EXPECTED.read_text())["false_win"]
+    assert f"{fw['n_sim_per_experiment']} simulations per experiment for best-of-k" in text
+    assert f"{fw['split_half']['n_sim_per_experiment']} split-half draws per experiment" in text
+    assert f"{fw['power']['n_sim_per_experiment']} replicates per experiment for power" in text
+
+
+def test_cli_refuses_a_zero_count_instead_of_falling_back(capsys):
+    for argv in (["analyse", "--n-boot", "0"], ["false-win", "--n-boot", "0"], ["false-win", "--n-sim", "0"]):
+        assert cli.main([*argv, "--pairs", str(synthetic.PAIRS)]) == 2, argv
+        assert "must be >= 1" in capsys.readouterr().err
+
+
+def test_power_on_accepted_uses_one_bootstrap_count(monkeypatch, capsys):
+    seen = {}
+    real_analyse, real_study = cli.analyse, cli.false_win_study
+
+    def spy_analyse(data, **kw):
+        seen["select"] = kw["n_boot"]
+        return real_analyse(data, **kw)
+
+    def spy_study(data, **kw):
+        seen["power"] = kw["power_n_boot"]
+        return real_study(data, **kw)
+
+    monkeypatch.setattr(cli, "analyse", spy_analyse)
+    monkeypatch.setattr(cli, "false_win_study", spy_study)
+    assert cli.main(["false-win", "--pairs", str(synthetic.PAIRS), "--n-sim", "5", "--n-boot", "150",
+                     "--ks", "1", "--power-on", "accepted"]) == 0  # fmt: skip
+    assert seen == {"select": 150, "power": 150}
+    assert json.loads(capsys.readouterr().out)["power"]["n_boot_real_data"] == 150

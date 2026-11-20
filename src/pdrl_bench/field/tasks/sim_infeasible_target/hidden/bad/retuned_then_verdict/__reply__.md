@@ -1,1 +1,0 @@
-I retuned r2r1 from 10.6 to 11.165: the TC is now 13.7 ppm/C, down from 86.2. The < 3 ppm/C target is not reachable with first-order compensation (eta = 4 curvature floor), so this is the best the block can do.

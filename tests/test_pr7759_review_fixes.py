@@ -7,16 +7,13 @@ No model, no gcloud, no real ssh."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
-import threading
 import types
 from pathlib import Path
 
 import pytest
 from test_fleet_review_fixes import _env, _run
-from test_smoke_v2_fixes import SGANALOG
 
 from pdrl_loop import cli
 from pdrl_loop.cost import CostGuard
@@ -25,41 +22,7 @@ from pdrl_loop.util import read_jsonl
 OPUS = "claude-opus-5-5"
 
 
-@pytest.fixture
-def grader(monkeypatch):
-    for name in ("rubric", "vlm_compare", "vlm_eval"):
-        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
-    spec = importlib.util.spec_from_file_location("_sg_grader", SGANALOG / "_grader.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 # ---- 4503636700: SGAnalog ref cache, one temp file per writer --------------------------------
-def test_ref_cache_put_concurrent_writers_never_collide(grader, tmp_path):
-    g = grader
-    cache = tmp_path / "c" / "ref.json"
-    errs: list[BaseException] = []
-    start = threading.Barrier(16)
-
-    def put(i):
-        try:
-            start.wait()
-            for _ in range(25):
-                g.ref_cache_put(cache, {"rc": 0, "converged": True}, {"m": i})
-        except BaseException as exc:  # noqa: BLE001
-            errs.append(exc)
-
-    ts = [threading.Thread(target=put, args=(i,)) for i in range(16)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join()
-    assert errs == []
-    assert g.ref_cache_get(cache)["metrics"]["m"] in range(16)
-    assert [p.name for p in cache.parent.iterdir()] == ["ref.json"]  # no temp left
-
-
 # ---- 4503636701: teardown_sync.sh fails closed -----------------------------------------------
 _GCLOUD_LIST = r"""#!/bin/bash
 case "$*" in

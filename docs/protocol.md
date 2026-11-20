@@ -94,7 +94,7 @@ Everything above is the propose/dispose core, which every pinned config ran. A c
 | Clustered A/B | Variants of one finding are one cluster: the statistic is the mean over clusters, the bootstrap resamples clusters then tasks then runs, the sign-flip weights each pair by its cluster; `effective_n` = clusters. | `fullstats.py` |
 | A/A + sham-harm | The dispose step with candidate = incumbent (an accept is a false accept) and with a deliberately harmful instruction (detected = rejected and a control MOVED or the gain < 0). | `full_loop._null_checks` |
 | Stopping + breadth | Up to `max_candidates` per round from distinct confirmed findings; stop after two rounds with no new high-severity finding, or at `rounds`. | `full_loop` |
-| Per-kind metrics | Final and A/B results per task kind under each kind's own metric (SGAnalog: exact iso and structural F1; sizing score /100), never only a combined pass. | `kinds.py` |
+| Per-kind metrics | Final and A/B results per task kind under each kind's own metric, never only a combined pass (for example a benchmark mixing transcription and sizing tasks reports each under its own metric). | `kinds.py` |
 
 Split mode `functional` searches and finals ONE task (in-sample) and is stamped
 "FUNCTIONAL CHECK, no claim": a pipeline check of the full method, not an improvement claim.
@@ -106,8 +106,8 @@ Each candidate's `expected_behaviour` spec is matched against every run's raw tr
 (`control_rate`). Matching runs in a child process with a time limit (null on timeout). After a
 rejected A/B whose candidate was in context but followed in fewer than half of its B runs, the
 next fixer of the same class is told so. For a text harness every file is in the prompt, so the
-in-context rate is 1.0 by construction; Terminal-Bench runs check it against the captured
-session prompt.
+in-context rate is 1.0 by construction; a runner that captures the session prompt checks it
+against that prompt.
 
 The spec is grounded in what the agent really does:
 

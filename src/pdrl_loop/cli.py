@@ -1,15 +1,14 @@
 """CLI.
 
-  python -m pdrl_loop run --adapter ext:verilogeval --cap-usd 0 --fake-model            # $0 dry run
-  python -m pdrl_loop run --adapter ext:cvdp --cap-usd 8 --run-ceiling-usd 1.5 \
-      --sizes 1/1/1 --model claude-opus-5-5 --effort high --keys-from-env --run-id cvdp-1-abc1234
-  python -m pdrl_loop run --adapter tb --task-pool a,b,c --cap-usd 12 --model claude-opus-4-8
-  python -m pdrl_loop run-id --adapter ext:cvdp [--attempt N]     # the id the next run will get
-  python -m pdrl_loop cage-check --adapter ext:cvdp --out DIR     # $0 Linux cage preflight
+  python -m pdrl_loop run --adapter ext:analogcoder --cap-usd 0 --fake-model            # $0 dry run
+  python -m pdrl_loop run --adapter ext:analogcoder --cap-usd 8 --run-ceiling-usd 1.5 \
+      --sizes 1/1/1 --model claude-opus-5-5 --effort high --keys-from-env --run-id analogcoder-1-abc1234
+  python -m pdrl_loop run-id --adapter ext:analogcoder [--attempt N]   # the id the next run will get
+  python -m pdrl_loop cage-check --adapter ext:analogcoder --out DIR   # $0 Linux cage preflight
   python -m pdrl_loop index-append --run-dir DIR [--index FILE]   # one line per finished run
   python -m pdrl_loop tracker --run [LABEL=]DIR ... --out FILE.json   # $0 live tracker
-  python -m pdrl_loop run --config smoke_v2 --adapter ext:rtllm --cap-usd 15 ...   # sizes/k from a config
-  python -m pdrl_loop prior-h0 --runs ~/pdrl-runs --adapter ext:rtllm --model claude-opus-5-5
+  python -m pdrl_loop run --config paper_analogcoder_claude --adapter ext:analogcoder --cap-usd 120 ...
+  python -m pdrl_loop prior-h0 --runs ~/pdrl-runs --adapter ext:analogcoder --model claude-opus-5-5
   python -m pdrl_loop summarize --runs ~/pdrl-runs --out ~/pdrl-runs/_summary/smoke_v2.md
   python -m pdrl_loop rebuild-results --run ~/pdrl-runs/<run_id>   # $0: results files again
   python -m pdrl_loop rebuild-results --published results/<name>   # $0: re-derive published numbers
@@ -21,13 +20,11 @@
 
 ``--config NAME|PATH`` (configs/<NAME>.json in this package, or a JSON file) sets defaults for
 the run options (keys = option names with "_"); options given on the command line win. A
-value may be given per adapter as {"ext": .., "tb": .., "ext:<bench>": ..} (exact adapter,
+value may be given per adapter as {"ext": .., "ext:<bench>": ..} (exact adapter,
 then kind, then "default").
 Resume (same --out / run id): finished stages are skipped and a halted stage reuses every
 agent run already in runs.jsonl; the manifest keeps cap_usd_original, cap_history (every cap
 change) and argv_history.
-Terminal-Bench runs use the pinned dataset in tb_pin.json (``tb`` or the bare dataset name
-resolves to the pinned spec; an unpinned or @latest spec is refused without --tb-unpinned).
 
 Run store: ``--runs-root`` (env PDRL_RUNS_ROOT, default ~/pdrl-runs); the run dir
 is ``<runs_root>/<run_id>/`` unless ``--out`` is given; ``--mirror-to DIR`` rsyncs the run
@@ -62,8 +59,7 @@ def _add_identity(r):
     r.add_argument(
         "--adapter",
         required=True,
-        help="ext:<benchmark> (verilogeval, rtllm, cvdp, sganalog, "
-        "analogcoder, ...) or tb[:<dataset>]",
+        help="ext:<benchmark> (this repository ships ext:analogcoder)",
     )
     r.add_argument("--runs-root", default=DEFAULT_RUNS_ROOT)
     r.add_argument(
@@ -159,7 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--task-pool", default=None, help="comma list restricting the task pool"
     )
     r.add_argument(
-        "--task-list", default=None, help="file with one task id per line (tb)"
+        "--task-list", default=None, help="file with one task id per line"
     )
     r.add_argument(
         "--exclude",
@@ -343,11 +339,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.95,
         help="two-sided CI level of the results stage",
-    )
-    r.add_argument(
-        "--tb-unpinned",
-        action="store_true",
-        help="allow an unpinned Terminal-Bench dataset / harbor",
     )
     r.add_argument(
         "--infra-retries",
@@ -950,93 +941,6 @@ def annotate_run(
     return rec
 
 
-def harbor_version() -> str | None:
-    from pdrl_loop.adapters.tb import harbor_bin
-
-    hb = harbor_bin()
-    if not (shutil.which(hb) or Path(hb).is_file()):
-        return None
-    try:
-        out = subprocess.run(
-            [hb, "--version"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            stdin=subprocess.DEVNULL,
-        ).stdout.strip()
-        return out.split()[-1] if out else None
-    except (OSError, subprocess.SubprocessError):
-        return None
-
-
-def tb_pin_status() -> dict | None:
-    """~/pdrl/tb_pin_status.json written by fleet/remote/provision_tb.sh (VM only)."""
-    p = Path(
-        os.environ.get("PDRL_TB_PIN_STATUS")
-        or Path.home() / "pdrl" / "tb_pin_status.json"
-    )
-    try:
-        return json.loads(p.read_text()) if p.is_file() else None
-    except (OSError, ValueError):
-        return None
-
-
-def resolve_tb(
-    adapter: str,
-    *,
-    allow_unpinned: bool,
-    fake: bool,
-    detected: str | None | bool = False,
-) -> tuple[str, dict, str | None]:
-    """``tb`` / ``tb:<dataset>`` -> the pinned spec from the dataset's pin file (tb_pin.json,
-    or swe_pin.json for ``tb:swebench-verified``). Returns (adapter, record, refusal). Refused:
-    an unpinned or @latest spec, or a detected harbor version other than the pin (paid runs),
-    unless allow_unpinned."""
-    from pdrl_loop.adapters.tb import harbor_dataset
-    from pdrl_loop.results import load_tb_pin
-
-    name = adapter.partition(":")[2]
-    try:
-        prof = harbor_dataset(name)
-    except ValueError as exc:
-        return adapter, {"spec": name, "pinned": False}, str(exc)
-    pin = load_tb_pin(name)
-    # provision_tb.sh's status file is about the Terminal-Bench pin only
-    status = tb_pin_status() if prof.pin_file == "tb_pin.json" else None
-    via = "spec"
-    if name in ("", pin["dataset"], pin["spec"]):
-        spec = pin["spec"]
-        if (
-            status
-            and status.get("spec_accepted") is False
-            and status.get("ref") == pin["ref"]
-        ):
-            # this harbor rejects <dataset>@<digest> (provision_tb.sh): run the bare name; every
-            # job's recorded digest is checked against the pin in the results stage
-            spec, via = pin["dataset"], "digest-check"
-    else:
-        spec = name
-    pinned = spec == pin["spec"] or via == "digest-check"
-    hv = harbor_version() if detected is False else detected
-    rec = {
-        "spec": spec,
-        "pinned": pinned,
-        "pinned_via": via if pinned else None,
-        "pin": {k: pin[k] for k in ("dataset", "ref", "spec", "harbor_version")},
-        "pin_status_file": status,
-        "harbor": {"pinned": pin["harbor_version"], "detected": hv},
-    }
-    err = None
-    if not pinned and not allow_unpinned:
-        err = (
-            f"harbor dataset spec {spec!r} is not the pinned {pin['spec']!r} ({prof.pin_file}); "
-            "pass --tb-unpinned to run it anyway"
-        )
-    elif hv and hv != pin["harbor_version"] and not fake and not allow_unpinned:
-        err = f"harbor {hv} != pinned {pin['harbor_version']} ({prof.pin_file}); pass --tb-unpinned to run anyway"
-    return f"tb:{spec}", rec, err
-
-
 def _cli_version() -> str | None:
     cli = os.environ.get("PDRL_CLAUDE_BIN") or shutil.which("claude")
     if not cli:
@@ -1078,15 +982,15 @@ def _json_obj(v):
 
 def full_method_refusal(a) -> str | None:
     """A functional split needs the full method with a task, a prior H0 record and no other
-    protected rule; the full method itself is refused with a TB adapter or a product agent
+    protected rule; the full method itself is refused with a non-ext adapter or a product agent
     (variants and controls are benchmark-adapter features of the bare text harness)."""
     fm = a.full_method
     if a.split_mode == "functional" and not (isinstance(fm, dict) and (fm.get("task") or fm.get("tasks"))):
         return "split mode functional needs --full-method with a 'task' (or 'tasks')"
     if fm is None:
         return None
-    if a.adapter.split(":", 1)[0] != "ext" and not a.adapter.startswith("tb:swebench-verified"):
-        return "--full-method needs an ext:<benchmark> or tb:swebench-verified adapter"
+    if a.adapter.split(":", 1)[0] != "ext":
+        return "--full-method needs an ext:<benchmark> adapter"
     if (a.agent or "bare") != "bare":
         return "--full-method runs the bare text harness only"
     if a.search_from_h0_fails:
@@ -1537,13 +1441,6 @@ def cmd_run(a) -> int:
         )
         return 2
     adapter, tb_rec = a.adapter, None
-    if is_tb:
-        adapter, tb_rec, err = resolve_tb(
-            a.adapter, allow_unpinned=a.tb_unpinned, fake=a.fake_model
-        )
-        if err:
-            print(f"refused: {err}", file=sys.stderr)
-            return 2
     prior = None
     if a.prior_runs and a.prior_runs != "none":
         from pdrl_loop.results import prior_h0

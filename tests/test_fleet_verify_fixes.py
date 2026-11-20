@@ -66,10 +66,10 @@ def test_verify_eda_passes_when_every_step_passes(tmp_path):
 @pytest.mark.parametrize(
     "knobs, want",
     [
-        ({"FAIL_PAT": "cage_tools_probe.sh ext:sganalog"}, "cage_tools sganalog rc=5"),
-        ({"FAIL_PAT": "remote/cage_check.sh ext:cvdp"}, "cage_check cvdp rc=5"),
-        ({"FAIL_PAT": "oracle_all.py ext:rtllm /"}, "oracle rtllm rc=5"),
-        ({"IDENT": "false"}, "grade_parallel sganalog verdicts_identical=false"),
+        ({"FAIL_PAT": "cage_tools_probe.sh ext:analogcoder"}, "cage_tools analogcoder rc=5"),
+        ({"FAIL_PAT": "remote/cage_check.sh ext:analogcoder"}, "cage_check analogcoder rc=5"),
+        ({"FAIL_PAT": "oracle_all.py ext:analogcoder /"}, "oracle analogcoder rc=5"),
+        ({"IDENT": "false"}, "grade_parallel analogcoder verdicts_identical=false"),
     ],
 )
 def test_verify_eda_exits_nonzero_and_names_each_failed_step(tmp_path, knobs, want):
@@ -107,25 +107,21 @@ def _experiment(tmp: Path, bench: str, verify_body: str, kind: str = "verify",
     for name in ("net_fw", "create_vm", "provision_vm", "push_keys", "api_preflight", "launch_run",
                  "follow_run", "teardown_sync", "teardown_all", "teardown_verify"):
         (root / "fleet" / f"{name}.sh").write_text(_FLEET_STUB)
-    for name in ("verify_eda", "verify_tb"):
-        (root / "fleet" / f"{name}.sh").write_text(_FLEET_STUB + verify_body)
+    (root / "fleet" / "verify_eda.sh").write_text(_FLEET_STUB + verify_body)
     (root / "src" / "pdrl_loop" / "configs").mkdir(parents=True)
     (root / "src" / "pdrl_loop" / "configs" / "smoke_v2.json").write_text("{}\n")
-    pool = tmp / "pool.txt"
-    pool.write_text("t1\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("PDRL_")}
     env.update(STUB_DIR=str(tmp), TMPDIR=str(tmp))
-    args = [bench, kind, *extra] + (["--task-list", str(pool)] if bench == "tb" else [])
+    args = [bench, kind, *extra]
     p = subprocess.run(["bash", str(root / "scripts" / "run_experiment.sh"), *args],
                        capture_output=True, text=True, env=env, timeout=60)
     calls = (tmp / "calls.log").read_text().splitlines()
     return p, [c.split()[0] for c in calls]
 
 
-@pytest.mark.parametrize("bench, script", [("sganalog", "verify_eda.sh"), ("tb", "verify_tb.sh")])
-def test_run_experiment_dies_on_a_failed_verify_and_still_tears_down(tmp_path, bench, script):
-    tag = script.removesuffix(".sh")
-    body = f'echo "cage_check sganalog rc=1"\necho "{tag}: FAILED 1 step(s): cage_check sganalog rc=1"\nexit 1\n'
+def test_run_experiment_dies_on_a_failed_verify_and_still_tears_down(tmp_path):
+    bench, tag = "analogcoder", "verify_eda"
+    body = f'echo "cage_check analogcoder rc=1"\necho "{tag}: FAILED 1 step(s): cage_check analogcoder rc=1"\nexit 1\n'
     p, calls = _experiment(tmp_path, bench, body)
     assert p.returncode == 2, p.stdout + p.stderr
     assert f"verify failed on pdrl-{bench}-verify: {tag}: FAILED 1 step(s)" in p.stderr
@@ -134,43 +130,23 @@ def test_run_experiment_dies_on_a_failed_verify_and_still_tears_down(tmp_path, b
 
 def test_run_experiment_names_why_when_verify_dies_before_its_summary(tmp_path):
     body = 'echo "verify_eda: ship_code failed (rc=1); not verifying stale code" >&2\nexit 3\n'
-    p, _calls = _experiment(tmp_path, "sganalog", body)
+    p, _calls = _experiment(tmp_path, "analogcoder", body)
     assert p.returncode == 2
-    assert "verify failed on pdrl-sganalog-verify: verify_eda: ship_code failed" in p.stderr
+    assert "verify failed on pdrl-analogcoder-verify: verify_eda: ship_code failed" in p.stderr
 
 
 def test_a_paid_kind_never_reaches_keys_or_launch_after_a_failed_verify(tmp_path):
-    body = 'echo "verify_eda: FAILED 1 step(s): oracle sganalog rc=1"\nexit 1\n'
-    p, calls = _experiment(tmp_path, "sganalog", body, kind="smoke", extra=("--cap", "1", "--yes-spend"))
+    body = 'echo "verify_eda: FAILED 1 step(s): oracle analogcoder rc=1"\nexit 1\n'
+    p, calls = _experiment(tmp_path, "analogcoder", body, kind="smoke", extra=("--cap", "1", "--yes-spend"))
     assert p.returncode == 2, p.stdout + p.stderr
     assert not {"push_keys.sh", "api_preflight.sh", "launch_run.sh"} & set(calls)
     assert calls[-1] == "teardown_verify.sh"
 
 
 def test_run_experiment_passes_through_a_clean_verify(tmp_path):
-    p, calls = _experiment(tmp_path, "sganalog", 'echo "verify_eda: all steps passed"\n')
+    p, calls = _experiment(tmp_path, "analogcoder", 'echo "verify_eda: all steps passed"\n')
     assert p.returncode == 0, p.stdout + p.stderr
     assert "verify_eda.sh" in calls and "push_keys.sh" not in calls
-
-
-def test_verify_tb_exits_nonzero_and_names_the_failed_step(tmp_path):
-    stub = tmp_path / "stub" / "bin"
-    stub.mkdir(parents=True)
-    (stub / "ssh").write_text('#!/bin/bash\n[[ "${@: -1}" == *tb_oracle.sh* ]] && exit 4\nexit 0\n')
-    (stub / "rsync").write_text("#!/bin/bash\nexit 0\n")
-    for f in ("ssh", "rsync"):
-        (stub / f).chmod(0o755)
-    env = _env(tmp_path)
-    env["PATH"] = f"{stub}:{env['PATH']}"
-    vms = tmp_path / "store" / "_fleet_state" / "vms"
-    vms.mkdir(parents=True)
-    (vms / "pdrl-tb.ip").write_text("10.0.0.9\n")
-    (vms / "pdrl-tb.json").write_text('{"name":"pdrl-tb","zone":"us-west1-b"}\n')
-    p = subprocess.run(["bash", str(FLEET / "verify_tb.sh"), "pdrl-tb", "t1"],
-                       capture_output=True, text=True, env=env, timeout=60)
-    assert p.returncode == 1, p.stdout + p.stderr
-    last = [ln for ln in p.stdout.splitlines() if ln.startswith("verify_tb: FAILED")]
-    assert len(last) == 1 and "tb_oracle rc=4" in last[0]
 
 
 def _remote_probe(tmp: Path, script: str, keys: str | None) -> tuple[subprocess.CompletedProcess, str]:
@@ -190,7 +166,7 @@ def _remote_probe(tmp: Path, script: str, keys: str | None) -> tuple[subprocess.
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     env["HOME"] = str(home)
     p = subprocess.run(
-        ["bash", str(FLEET / "remote" / script), "ext:sganalog", str(tmp / "out")],
+        ["bash", str(FLEET / "remote" / script), "ext:analogcoder", str(tmp / "out")],
         capture_output=True, text=True, env=env, timeout=30,
     )
     return p, out.read_text() if out.exists() else ""

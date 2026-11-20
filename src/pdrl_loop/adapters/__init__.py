@@ -39,11 +39,7 @@ def make_dataset(spec: str, repo: Path, harness_note: str | None = None):
         from pdrl_loop.adapters.ext import ExtDataset
 
         return ExtDataset(name, repo, harness_note=harness_note)
-    if kind == "tb":
-        from pdrl_loop.adapters.tb import TerminalBench
-
-        return TerminalBench(name or "terminal-bench/terminal-bench-2-1")
-    raise ValueError(f"unknown adapter {spec!r}: use ext:<benchmark> or tb[:<dataset>]")
+    raise ValueError(f"unknown adapter {spec!r}: use ext:<benchmark>")
 
 
 def save_transcripts(

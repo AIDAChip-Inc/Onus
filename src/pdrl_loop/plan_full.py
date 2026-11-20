@@ -13,47 +13,6 @@ import sys
 from pathlib import Path
 
 
-class _UpstreamFeatures:
-    """Control features read straight from a benchmark's upstream task lists, for a plan host
-    without the grader venv (the dataset cannot load there). SGAnalog only."""
-
-    def __init__(self, adapter: str) -> None:
-        if adapter != "ext:sganalog":
-            raise ValueError(f"no plan-time task features for {adapter}")
-        import subprocess
-
-        from pdrl_bench.ext_common.env import src_root
-        from pdrl_bench.sganalog.adapter import PINNED_COMMIT
-        from pdrl_bench.sganalog.variants import family_of
-
-        up = src_root() / "sganalog"
-        # the features must be the pinned benchmark's (the one the VM gets), not a stale clone's
-        try:
-            head = subprocess.run(["git", "-C", str(up), "rev-parse", "HEAD"], capture_output=True,
-                                  text=True, check=True, timeout=30).stdout.strip()
-        except (subprocess.SubprocessError, OSError) as exc:
-            raise ValueError(f"cannot read the commit of {up}: {type(exc).__name__}") from None
-        if head != PINNED_COMMIT:
-            raise ValueError(f"{up} is at {head[:12]}, not the pinned {PINNED_COMMIT[:12]}")
-        self.feat = {}
-        for ln in (up / "eval/vlm/tasks.jsonl").read_text().splitlines():
-            if ln.strip():
-                t = json.loads(ln)
-                self.feat[t["task_id"]] = {"category": "transcription", "family": family_of(t),
-                                           "size": t.get("n_gt_devices")}
-        for ln in (up / "eval/sizing/tasks.jsonl").read_text().splitlines():
-            if ln.strip():
-                t = json.loads(ln)
-                self.feat[t["task_id"]] = {"category": "sizing", "family": t.get("klass"),
-                                           "size": t.get("n_devices")}
-
-    def control_features(self, ref):
-        return self.feat.get(ref, {"category": None})
-
-    def category(self, ref):
-        return self.feat.get(ref, {}).get("category")
-
-
 def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, hi: float,
                     call: float) -> dict:
     from pdrl_loop.full_loop import fm_get, fm_tasks, functional_counts, functional_split
@@ -68,11 +27,8 @@ def functional_plan(a, cfg: dict, ds, ids: list[str], src: dict, *, lo: float, h
     for t in tasks:  # the launch gate: a task that is not oracle-valid refuses here
         if t not in ids:
             raise PlanRefused(f"functional task {t!r} is not oracle-valid ({src.get('source')})")
-    try:
-        feats = ds if hasattr(ds, "control_features") else _UpstreamFeatures(a.adapter)
-    except (OSError, ValueError) as exc:  # no upstream checkout on this host: counts only
-        feats = None
-        err = exc
+    feats, err = (ds, None) if hasattr(ds, "control_features") else (
+        None, ValueError(f"no plan-time task features for {a.adapter}"))
     if feats is not None:
         try:
             sp = functional_split(feats, ids, task, by_task, cal, n_cand,

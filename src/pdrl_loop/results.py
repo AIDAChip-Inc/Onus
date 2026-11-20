@@ -62,15 +62,6 @@ COLUMNS = (
 )
 
 
-def load_tb_pin(dataset: str | None = None) -> dict:
-    """The pin record of a harbor dataset (``tb_pin.json`` for Terminal-Bench, the default;
-    ``swe_pin.json`` for ``swebench-verified``). ``dataset``: a spec, ``tb:<spec>`` or None."""
-    from pdrl_loop.adapters.tb import harbor_dataset
-
-    spec = (dataset or "").removeprefix("tb:").removeprefix("tb")
-    return json.loads((PKG / harbor_dataset(spec).pin_file).read_text())
-
-
 def load_citations(path: Path | None = None) -> list[dict]:
     return json.loads(Path(path or PKG / "citations.json").read_text())["rows"]
 
@@ -199,31 +190,6 @@ def prior_h0(
 
 
 # ---- per-run results ----------------------------------------------------------------------
-def tb_refs_seen(run_dir: Path, ref_field: str = "dataset_ref") -> list[str]:
-    """Dataset refs harbor recorded in this run's configs: ``dataset_ref`` = the job configs'
-    datasets[].ref (a package dataset's digest, Terminal-Bench); ``task_git_commit`` = the trial
-    configs' task.git_commit_id (a registry dataset's git commit, SWE-bench Verified)."""
-    if ref_field not in ("dataset_ref", "task_git_commit"):
-        raise ValueError(f"unknown ref_field {ref_field!r}")
-    refs = set()
-    for p in Path(run_dir).rglob("config.json"):
-        try:
-            d = json.loads(p.read_text())
-        except (ValueError, OSError):
-            continue
-        if not isinstance(d, dict):
-            continue
-        if ref_field == "dataset_ref":
-            for ds in d.get("datasets") or []:
-                if isinstance(ds, dict) and ds.get("ref"):
-                    refs.add(ds["ref"])
-        else:
-            task = d.get("task")
-            if isinstance(task, dict) and task.get("git_commit_id"):
-                refs.add(task["git_commit_id"])
-    return sorted(refs)
-
-
 def unique_runs(runs: list[dict]) -> list[dict]:
     """One record per agent run id, the first written (the loop's resume rule). Runs written
     before resumes reused finished runs can repeat a run id; those repeats are dropped."""
@@ -695,19 +661,6 @@ def run_results(
     if out["smoke"]:
         out["label"] = SMOKE_OVERLAP_LABEL if cfg.get("smoke") else SMOKE_LABEL
         out["smoke_overlap"] = bool(cfg.get("smoke"))
-    if kind == "tb":
-        from pdrl_loop.adapters.tb import harbor_dataset
-
-        pin = load_tb_pin(dataset)
-        seen = tb_refs_seen(
-            run_dir,
-            harbor_dataset(str(dataset or "").removeprefix("tb:").removeprefix("tb")).ref_field,
-        )
-        out["tb_pin_check"] = {
-            "pinned_ref": pin["ref"],
-            "refs_seen": seen,
-            "ok": bool(seen) and seen == [pin["ref"]] if not fake else None,
-        }
     return out
 
 

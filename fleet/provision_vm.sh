@@ -2,7 +2,7 @@
 # Provision a created VM: push src/ (the loop + benchmark adapters) and fleet/remote/ from THIS
 # checkout (common.sh ship_code), write
 # ~/pdrl/box_env.sh (VM identity for the run manifest), run the remote provisioning
-# (EDA toolchain + Linux cage, or Docker + harbor), then a $0 self-test on the VM.
+# (EDA toolchain + Linux cage), then a $0 self-test on the VM.
 #   bash provision_vm.sh NAME            (log: $PDRL_VMS/NAME.provision.log)
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
@@ -44,7 +44,7 @@ export PDK_ROOT=\$HOME/ext_bench_root/pdk
 export PYTHONPATH=\$HOME/pdrl/loop
 export PDRL_PY=\$HOME/pdrl/venv_driver/bin/python PDRL_CLAUDE_CLI_VERSION=$PDRL_CLAUDE_CLI_VERSION
 export PDRL_CLAUDE_BIN=/usr/local/bin/claude DISABLE_AUTOUPDATER=1
-export PATH=\$HOME/pdrl/venv_harbor/bin:/opt/node/bin:\$PATH
+export PATH=/opt/node/bin:\$PATH
 export PDRL_CAGE_NET=\${PDRL_CAGE_NET:-inject}
 # optional agent-plugin env (no secrets), written by a plugin's own provisioning
 if [ -f \$HOME/pdrl/plugin_env.sh ]; then . \$HOME/pdrl/plugin_env.sh; fi
@@ -61,7 +61,7 @@ if [[ "$KIND" == eda ]]; then
   # (cache/ is NOT copied: the SGAnalog reference-sim cache was made on macOS; the VM recomputes it)
   vssh "$NAME" "bash ~/pdrl/fleet/remote/provision_eda.sh"
 else
-  vssh "$NAME" "sudo bash ~/pdrl/fleet/remote/provision_tb_root.sh $PDRL_RUN_USER && bash ~/pdrl/fleet/remote/provision_tb.sh"
+  echo "unknown VM kind $KIND (only eda)" >&2; exit 2
 fi
 vssh "$NAME" 'source ~/pdrl/box_env.sh && cd ~/pdrl/loop && $PDRL_PY -m pdrl_loop selftest | tail -3 && $PDRL_PY -m pdrl_loop code-hash'
 echo "local code hash: $(cd "$PDRL_LOOP" && PYTHONPATH=. python3 -m pdrl_loop code-hash)"
