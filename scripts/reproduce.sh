@@ -3,9 +3,9 @@
 #
 #   bash scripts/reproduce.sh check [--only NAME ...]   regenerate every published number from
 #                                 its saved records and compare; verify the pinned
-#                                 pre-registration hashes; dry-run every config's plan; run the
-#                                 $0 oracle checks this machine's tools support (a missing tool
-#                                 such as iverilog is a SKIP with a message). Exit 1 on a mismatch.
+#                                 pre-registration hashes; dry-run every config's plan (an
+#                                 oracle check that needs the EDA VM is a SKIP with its command).
+#                                 Exit 1 on a mismatch.
 #   bash scripts/reproduce.sh list [--json]             every experiment: config, pre-registration
 #                                 hash, expected spend and cap, $0 or paid, its command
 #

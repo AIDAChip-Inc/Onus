@@ -2,7 +2,7 @@
 # (run user, uses sudo for apt) EDA toolchain + ext_bench_root, as in the 2026-11-06 smoke
 # boxes: apt iverilog 12 / verilator / yosys, ngspice-46 built from the upstream source
 # tarball (sha256-pinned), sky130A via volare (pinned) at a pinned open_pdks commit, pinned
-# grader / cocotb / tools venvs, and the analog AGENT toolchain the cage exposes read-only
+# grader / tools venvs, and the analog AGENT toolchain the cage exposes read-only
 # (venv_tools_analog with PySpice, /foss/pdks mountpoint; see loop/pdrl_loop/sandbox/analog_tools.py).
 # Licences (none research-only), recorded in $R/TOOL_LICENSES.json: ngspice BSD-3-Clause,
 # PySpice GPL-3.0 (eval-VM tool only), volare Apache-2.0, open_pdks / sky130 Apache-2.0.
@@ -27,11 +27,9 @@ ANALOG_PINS="certifi==2026.10.23 cffi==2.1.1 matplotlib==3.11.2 networkx==3.7 nu
   pillow==13.0.0 ply==3.11 pyspice==1.5 pyyaml==6.0.3 requests==2.34.2 scipy==1.18.1"
 TOOLS_PINS="matplotlib==3.11.2 numpy==2.5.4 pandas==3.1.1 scipy==1.18.1"
 
-# ---- grader venvs ---------------------------------------------------------------------
+# ---- grader venv -----------------------------------------------------------------------
 [ -x $R/venv/bin/python ] || python3 -m venv $R/venv
 $R/venv/bin/pip install -q $ANALOG_PINS
-[ -x $R/venv_cvdp/bin/python ] || python3 -m venv $R/venv_cvdp
-$R/venv_cvdp/bin/pip install -q cocotb==2.0.1 pytest==8.3.2
 
 # ---- agent tools venvs (pip-FREE: bare_driver refuses a venv carrying pip) -------------
 # created --without-pip and filled by the driver venv's pip (--python targets another env).
@@ -67,7 +65,7 @@ fi
 # ---- sky130A via volare, pinned version + pinned open_pdks commit ------------------------
 $HOME/pdrl/venv_driver/bin/pip install -q "volare==$VOLARE_VERSION"
 VOL=$HOME/pdrl/venv_driver/bin/volare
-# default library set + sky130_fd_sc_hs (228 SGAnalog deck references); recorded either way
+# default library set + sky130_fd_sc_hs (the pinned PDK set); recorded either way
 LIBS_NOTE="default set + sky130_fd_sc_hs"
 enable_pdk() {  # commit
   $VOL enable --pdk sky130 --pdk-root $R/pdk -l sky130_fd_pr -l sky130_fd_sc_hd -l sky130_fd_sc_hvl \

@@ -179,28 +179,14 @@ def test_config_run_ceiling_per_adapter_and_cap_notes():
     )
     valid = set(vars(a)) - {"cmd", "config"}
     assert (
-        cli.load_config("smoke_v2", valid, adapter="ext:sganalog")["run_ceiling_usd"]
+        cli.load_config("smoke_v2", valid, adapter="ext:analogcoder")["run_ceiling_usd"]
         == 0.75
-    )
-    assert (
-        cli.load_config("smoke_v2", valid, adapter="tb:terminal-bench/x")[
-            "run_ceiling_usd"
-        ]
-        == 2.0
     )
     assert cli.per_adapter("k", {"ext": 1, "ext:cvdp": 2}, "ext:cvdp") == 2
     with pytest.raises(SystemExit):
         cli.per_adapter("k", {"ext": 1}, "tb")
     raw = json.loads((cli.CONFIG_DIR / "smoke_v2.json").read_text())
-    for ds in (
-        "ext:verilogeval",
-        "ext:rtllm",
-        "ext:cvdp",
-        "ext:sganalog",
-        "ext:analogcoder",
-        "tb",
-    ):
-        assert "cap" in raw["_cap_sizing"][ds]
+    assert "cap" in raw["_cap_sizing"]["ext:analogcoder"]
     # main() resolves the per-adapter value before parsing the run options
     b = p.parse_args(["run", "--adapter", "tb", "--cap-usd", "1"])
     assert b.run_ceiling_usd == 3.0

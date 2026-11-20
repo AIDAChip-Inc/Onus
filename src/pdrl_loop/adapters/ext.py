@@ -16,8 +16,7 @@ Runners:
 On Linux the merged bubblewrap backend (``pdrl_loop.sandbox.linux_cage``) replaces the
 macOS Seatbelt cage; the repo's fail-closed probe still runs unchanged through it.
 
-Dataset hygiene: SGAnalog sz008/sz009 are always excluded (not scorable on ngspice-46);
-AnalogCoder and SGAnalog grading is limited host-wide (``grade_slots`` lock files; 1 by
+Dataset hygiene: AnalogCoder grading is limited host-wide (``grade_slots`` lock files; 1 by
 default, the serial behaviour of every recorded run; with more slots the grader subprocess runs
 with one OpenMP / BLAS thread, ``GRADER_THREAD_ENV``).
 
@@ -99,7 +98,7 @@ GRADE_CONCURRENCY = {"analogcoder": 1}
 #: decks use N cores instead of N x all cores (the oversubscription behind the 300 s ngspice
 #: timeouts). AnalogCoder verdicts were identical with OMP_NUM_THREADS=1 (exclusions.json
 #: _note); before a paid parallel run, the $0 oracle re-check on the VM (fleet/verify_eda.sh,
-#: grade-parallel pass) must show identical verdicts for both analog benchmarks.
+#: grade-parallel pass) must show identical verdicts for AnalogCoder.
 GRADER_THREAD_ENV = {
     "OMP_NUM_THREADS": "1",
     "OMP_THREAD_LIMIT": "1",

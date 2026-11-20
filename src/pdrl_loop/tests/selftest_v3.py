@@ -662,9 +662,10 @@ def config_tests(res, tmp: Path):
     valid = set(vars(a)) - {"cmd", "config"}
     cfg = cli.load_config("smoke_v2", valid, adapter="ext:x")
     _check(
-        "config smoke_v2: run_ceiling_usd per adapter (ext 0.75, tb 2.0)",
+        "config smoke_v2: run_ceiling_usd per adapter (ext 0.75)",
         cfg["run_ceiling_usd"] == 0.75
-        and cli.load_config("smoke_v2", valid, adapter="tb")["run_ceiling_usd"] == 2.0,
+        and cli.load_config("smoke_v2", valid, adapter="ext:analogcoder")["run_ceiling_usd"]
+        == 0.75,
         res,
     )
     p.run_parser.set_defaults(**cfg)

@@ -201,7 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-output-tokens",
         type=int,
         default=None,
-        help="agent output cap (tb default 128000)",
+        help="agent output cap (default: the CLI's own)",
     )
     r.add_argument(
         "--max-thinking-tokens",
@@ -1007,7 +1007,7 @@ def full_method_refusal(a) -> str | None:
     return None
 
 
-def load_prior_h0(src, *, agent: str | None, model: str | None, tb: bool) -> dict:
+def load_prior_h0(src, *, agent: str | None, model: str | None) -> dict:
     """The pre-registered prior H0 record of split mode prior: a `prior-h0` JSON (file path
     or config object). Refused (ValueError) when missing, without per-task counts, or when
     its identity or model is not this run's (a bare-CLI H0 record says nothing about Aida+,
@@ -1030,7 +1030,7 @@ def load_prior_h0(src, *, agent: str | None, model: str | None, tb: bool) -> dic
         raise ValueError(
             "--prior-h0: by_task must map task -> {n, passes} (0 <= passes <= n)"
         )
-    want = run_identity(agent, tb=tb)
+    want = run_identity(agent)
     got = d.get("identity") or {}
     if any(got.get(k) != v for k, v in want.items()):
         raise ValueError(f"--prior-h0 identity {got} is not this run's {want}")
@@ -1231,7 +1231,6 @@ def cmd_run(a) -> int:
     runs_root = Path(a.runs_root)
     out = Path(a.out).resolve() if a.out else (runs_root / run_id).resolve()
     n_s, n_v, n_t = (int(x) for x in a.sizes.split("/"))
-    is_tb = a.adapter.split(":", 1)[0] == "tb"
     cfg = {
         "out": str(out),
         "run_id": run_id,
@@ -1259,7 +1258,7 @@ def cmd_run(a) -> int:
         "stage_routes": _parse_stage_routes(a.stage_routes),
         "or_provider": a.or_provider,
         "claude_cli_version": a.claude_cli_version,
-        "max_output_tokens": a.max_output_tokens or (128000 if is_tb else None),
+        "max_output_tokens": a.max_output_tokens,
         "max_thinking_tokens": a.max_thinking_tokens,
         "run_ceiling_usd": a.run_ceiling_usd,
         "timeout_s": a.timeout_s,
@@ -1319,7 +1318,7 @@ def cmd_run(a) -> int:
         return 2
     if a.split_mode == "functional":
         try:
-            cfg["prior_h0"] = load_prior_h0(a.prior_h0, agent=a.agent, model=a.model, tb=is_tb)
+            cfg["prior_h0"] = load_prior_h0(a.prior_h0, agent=a.agent, model=a.model)
         except ValueError as exc:
             print(f"refused: {exc}", file=sys.stderr)
             return 2
@@ -1327,9 +1326,7 @@ def cmd_run(a) -> int:
     if a.split_mode in prior_modes or a.protected_mode in prior_modes:
         err = None
         try:
-            cfg["prior_h0"] = load_prior_h0(
-                a.prior_h0, agent=a.agent, model=a.model, tb=is_tb
-            )
+            cfg["prior_h0"] = load_prior_h0(a.prior_h0, agent=a.agent, model=a.model)
         except ValueError as exc:
             err = str(exc)
         if a.split_mode != a.protected_mode:
@@ -1440,7 +1437,7 @@ def cmd_run(a) -> int:
             file=sys.stderr,
         )
         return 2
-    adapter, tb_rec = a.adapter, None
+    adapter = a.adapter
     prior = None
     if a.prior_runs and a.prior_runs != "none":
         from pdrl_loop.results import prior_h0
@@ -1452,7 +1449,7 @@ def cmd_run(a) -> int:
             dataset_slug(a.adapter),
             model=a.model,
             skip=out,
-            **run_identity(a.agent, tb=is_tb),
+            **run_identity(a.agent),
         )
         cfg["prefer_search"] = list(dict.fromkeys(cfg["prefer_search"] + prior["fail"]))
         cfg["prefer_protected"] = list(
@@ -1516,11 +1513,11 @@ def cmd_run(a) -> int:
         )
     )
     sandbox = None
-    if sys.platform.startswith("linux") and not is_tb:
+    if sys.platform.startswith("linux"):
         from pdrl_loop.sandbox import linux_cage
 
         sandbox = linux_cage.describe()
-    elif not is_tb:
+    else:
         sandbox = {"backend": "macos-seatbelt (repo isolation.py)"}
     tracker.update_manifest(
         dataset=a.adapter,
@@ -1530,7 +1527,7 @@ def cmd_run(a) -> int:
         loop_version=__import__("pdrl_loop").__version__,
         fake_model=a.fake_model,
         models=manifest_models(cfg),
-        identity=run_identity(a.agent, tb=is_tb),
+        identity=run_identity(a.agent),
         effort={
             "agent": cfg["effort"],
             "judge": a.judge_effort,
@@ -1551,7 +1548,7 @@ def cmd_run(a) -> int:
         },
         claude_cli={
             "pinned": a.claude_cli_version,
-            "detected": None if is_tb else _cli_version(),
+            "detected": _cli_version(),
         },
         cap_usd=a.cap_usd,
         run_ceiling_usd=a.run_ceiling_usd,
@@ -1566,8 +1563,6 @@ def cmd_run(a) -> int:
         status="running",
         **({"start_utc": now()} if first else {"resumed_utc": now()}),
     )
-    if tb_rec:
-        tracker.update_manifest(tb_dataset=tb_rec)
     if cfg.get("prereg"):
         tracker.update_manifest(preregistration=cfg["prereg"])
     if cfg.get("prior_h0"):
@@ -1862,7 +1857,7 @@ def main(argv=None) -> int:
             dataset_slug(a.adapter),
             model=a.model,
             only=_csv(a.only_runs) or None,
-            **run_identity(a.agent, tb=a.adapter.split(":", 1)[0] == "tb"),
+            **run_identity(a.agent),
         )
         print(",".join(ph[a.csv]) if a.csv else json.dumps(ph, indent=1))
         return 0

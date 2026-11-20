@@ -657,24 +657,22 @@ def test_prior_h0_identity_and_prereg_hash_are_checked(tmp_path, capsys):
             _load("paper_analogcoder_claude")["prior_h0"]["ext:analogcoder"],
             agent="AidaPlus",
             model="prod",
-            tb=False,
         )
     with pytest.raises(ValueError, match="model"):
         cli.load_prior_h0(
             _load("paper_analogcoder_claude")["prior_h0"]["ext:analogcoder"],
             agent="bare",
             model="claude-opus-4-1",
-            tb=False,
         )
     with pytest.raises(ValueError, match="needs --prior-h0"):
-        cli.load_prior_h0(None, agent="bare", model="m", tb=False)
+        cli.load_prior_h0(None, agent="bare", model="m")
     for bad in (
         {"t": {"n": None, "passes": 0}},
         {"t": [2, 1]},
         {"t": {"n": 1, "passes": 2}},
     ):
         with pytest.raises(ValueError, match="by_task"):
-            cli.load_prior_h0({"by_task": bad}, agent="bare", model="m", tb=False)
+            cli.load_prior_h0({"by_task": bad}, agent="bare", model="m")
     rc, io = _main(
         ["run", "--adapter", "ext:analogcoder", "--config", "paper_analogcoder_claude",
          "--cap-usd", "60", "--dry-run", "--prereg-sha256", "0" * 64],

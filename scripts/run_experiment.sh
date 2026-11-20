@@ -178,19 +178,16 @@ fi
 run bash "$F/push_keys.sh" "$VM"
 run bash "$F/api_preflight.sh" "$VM"
 
-ORACLE_ARGS=()
-if true; then
-  ODIR="$(sed -n 's/^.*PDRL_ORACLE_DIR=//p' "$VERIFY_LOG" | tail -1)"
-  OUTD="$(sed -n 's/^OUTD=//p' "$VERIFY_LOG" | tail -1)"
-  [[ $PRINT -eq 1 ]] && { ODIR='<VM oracle dir>'; OUTD='<verify dir>'; }
-  [[ -n "$ODIR" ]] || die "verify printed no PDRL_ORACLE_DIR; not launching"
-  ORACLE_ARGS=(--oracle-run "$ODIR/oracle_$BENCH.json")
-  # $0 plan against the oracle this VM just produced; the cap must fit the plan
-  run env PYTHONPATH="$ROOT/src" "$PY" -m pdrl_loop run --adapter "$ADAPTER" --config "$CONFIG" \
-    --cap-usd "$CAP" --dry-run --runs-root "${PDRL_STORE:-$HOME/pdrl-runs}/_dryrun" \
-    --oracle-run "$OUTD/oracle/oracle_$BENCH.json" "${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"}" \
-    "${EXTRA[@]+"${EXTRA[@]}"}"
-fi
+ODIR="$(sed -n 's/^.*PDRL_ORACLE_DIR=//p' "$VERIFY_LOG" | tail -1)"
+OUTD="$(sed -n 's/^OUTD=//p' "$VERIFY_LOG" | tail -1)"
+[[ $PRINT -eq 1 ]] && { ODIR='<VM oracle dir>'; OUTD='<verify dir>'; }
+[[ -n "$ODIR" ]] || die "verify printed no PDRL_ORACLE_DIR; not launching"
+ORACLE_ARGS=(--oracle-run "$ODIR/oracle_$BENCH.json")
+# $0 plan against the oracle this VM just produced; the cap must fit the plan
+run env PYTHONPATH="$ROOT/src" "$PY" -m pdrl_loop run --adapter "$ADAPTER" --config "$CONFIG" \
+  --cap-usd "$CAP" --dry-run --runs-root "${PDRL_STORE:-$HOME/pdrl-runs}/_dryrun" \
+  --oracle-run "$OUTD/oracle/oracle_$BENCH.json" "${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"}" \
+  "${EXTRA[@]+"${EXTRA[@]}"}"
 
 say bash "$F/launch_run.sh" "$VM" "$ADAPTER" --config "$CONFIG" --cap-usd "$CAP" \
   "${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"}" "${ORACLE_ARGS[@]+"${ORACLE_ARGS[@]}"}" \

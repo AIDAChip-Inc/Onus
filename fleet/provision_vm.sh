@@ -58,7 +58,7 @@ if [[ "$KIND" == eda ]]; then
   vssh "$NAME" 'mkdir -p ~/ext_bench_root/src ~/ext_bench_root/cache'
   [[ -d "$PDRL_EXT_SRC/src" ]] || { echo "PDRL_EXT_SRC/src missing: $PDRL_EXT_SRC/src (pinned benchmark clones)" >&2; exit 3; }
   rsync -a -e "$RSYNC_E" --exclude __pycache__ "$PDRL_EXT_SRC/src/" "$(remote "$NAME"):ext_bench_root/src/"
-  # (cache/ is NOT copied: the SGAnalog reference-sim cache was made on macOS; the VM recomputes it)
+  # (cache/ is NOT copied: a reference cache made on macOS is not reused; the VM recomputes it)
   vssh "$NAME" "bash ~/pdrl/fleet/remote/provision_eda.sh"
 else
   echo "unknown VM kind $KIND (only eda)" >&2; exit 2

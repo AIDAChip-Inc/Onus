@@ -1,9 +1,9 @@
 {
-  "_note": "H0 SCREEN, plain Claude, any adapter (docs/experiments.md). Every oracle-valid task is tried screen_k = 2 times with the start harness H0 (stage h0) and the run stops: no jury, fix, A/B or final (--screen-only). Output: split.json (per-task H0 pass rate, headroom = any failure, saturated = all passed) and runs.jsonl; the screen of a dataset is the prior H0 record a later prior / full_benchmark / held_out run registers. The 2026-11-11 CVDP and SGAnalog screens ran exactly these options (cvdp-11-e34d752, sganalog-12-e34d752; results/screen_cvdp_sganalog_2026-11-11/).",
-  "_cap_sizing": "Cap = tasks x screen_k x the measured per-run cost, plus the reservation of the last run (run ceiling + one worst-case call, about $2.39 EDA). Measured (Opus 5.5 high unless noted): CVDP 31 tasks $6.07 (mean $0.10/run), SGAnalog 81 tasks $13.36 (mean $0.08), AnalogCoder 19 tasks about $4.2 (mean $0.11). Suggested caps: verilogeval 30, rtllm 20, cvdp 30, sganalog 45, analogcoder 15, tb 120 (about 89 tasks x 2 x $0.5 at Opus 4.8 high). SWE-bench Verified (tb:swebench-verified, Opus 5.5): per-run estimate $0.6 (range $0.3-1.5) until a screen measures it. The dry run prints the exact arithmetic.",
+  "_note": "H0 SCREEN, plain Claude, any adapter (docs/experiments.md). Every oracle-valid task is tried screen_k = 2 times with the start harness H0 (stage h0) and the run stops: no jury, fix, A/B or final (--screen-only). Output: split.json (per-task H0 pass rate, headroom = any failure, saturated = all passed) and runs.jsonl; the screen of a dataset is the prior H0 record a later prior / full_benchmark / held_out run registers.",
+  "_cap_sizing": "Cap = tasks x screen_k x the measured per-run cost, plus the reservation of the last run (run ceiling + one worst-case call, about $2.39 EDA). Measured (Opus 5.5 high): AnalogCoder 19 tasks about $4.2 (mean $0.11). Suggested cap: analogcoder 15. The dry run prints the exact arithmetic.",
   "profile": "screen-bare",
   "agent": "bare",
-  "model": {"ext": "claude-opus-5-5", "tb": "claude-opus-4-8", "tb:swebench-verified": "claude-opus-5-5"},
+  "model": {"ext": "claude-opus-5-5"},
   "effort": "high",
   "split_mode": "screen",
   "screen_only": true,
@@ -12,27 +12,11 @@
   "search_from_h0_fails": false,
   "timeout_s": 1800,
   "max_turns": 60,
-  "run_ceiling_usd": {"ext": 0.75, "tb": 2.0},
+  "run_ceiling_usd": {"ext": 0.75},
   "est_run_usd": {
-    "ext:verilogeval": 0.05,
-    "ext:rtllm": 0.1,
-    "ext:cvdp": 0.1,
-    "ext:sganalog": 0.08,
-    "ext:analogcoder": 0.11,
-    "ext:rtlv": 0.35,
-    "ext:field": 0.07,
-    "tb": 0.5,
-    "tb:swebench-verified": 0.6
+    "ext:analogcoder": 0.11
   },
   "est_run_usd_range": {
-    "ext:verilogeval": "0.05,0.09",
-    "ext:rtllm": "0.10,0.20",
-    "ext:cvdp": "0.10,0.26",
-    "ext:sganalog": "0.08,0.37",
-    "ext:analogcoder": "0.11,0.34",
-    "ext:rtlv": "0.35,0.73",
-    "ext:field": "0.07,0.15",
-    "tb": "0.45,1.37",
-    "tb:swebench-verified": "0.3,1.5"
+    "ext:analogcoder": "0.11,0.34"
   }
 }

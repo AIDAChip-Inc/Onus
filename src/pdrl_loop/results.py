@@ -542,7 +542,6 @@ def run_results(
     dataset: str,
     spent_usd: float,
     fake: bool,
-    kind: str | None = None,
 ) -> dict:
     """The per-run results block from the run dir's own files (runs.jsonl, ab_report.json)."""
     run_dir = Path(run_dir)
@@ -854,8 +853,6 @@ def run_md(res: dict, run_id: str | None) -> str:
         body.append(
             f"Final runs with a runner or grader error: {res['final_run_errors']}."
         )
-    if res.get("tb_pin_check"):
-        body.append(f"Terminal-Bench pin check: {res['tb_pin_check']}.")
     return "\n".join(body) + "\n"
 
 
@@ -964,7 +961,6 @@ def rebuild_results(run_dir: Path, *, code_hash: str | None = None) -> dict:
             dataset=dataset,
             spent_usd=spent,
             fake=bool(old.get("fake_model")),
-            kind="tb" if str(dataset).startswith("tb") else "ext",
         )
         res["calls_sum"] = sum_calls(run_dir / "calls.jsonl")
         res["rebuilt"] = rec
@@ -1050,9 +1046,6 @@ def verify_run(run_dir: Path) -> tuple[bool, list[str], dict | None]:
         why.append(f"final pairs incomplete (k_final={k})")
     if block.get("final_run_errors"):
         why.append(f"final run errors {block['final_run_errors']}")
-    tbp = block.get("tb_pin_check")
-    if tbp and tbp.get("ok") is False:
-        why.append(f"TB pin mismatch: {tbp.get('refs_seen')}")
     return not why, why, res
 
 
