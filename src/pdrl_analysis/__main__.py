@@ -1,9 +1,11 @@
-"""``python -m pdrl_analysis``: analyse a pairs file, run the false-win simulator, or rebuild
-and check the synthetic example. $0, offline, standard library only."""
+"""``python -m pdrl_analysis``: analyse a pairs file, run the false-win simulator, read suite
+gains at the change level, or rebuild and check the synthetic example. $0, offline, standard
+library only."""
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -11,6 +13,7 @@ from pathlib import Path
 from pdrl_analysis import synthetic
 from pdrl_analysis.false_win import false_win_study
 from pdrl_analysis.paired import N_BOOT, SEED, TOLERANCE, analyse, load_pairs
+from pdrl_analysis.suites import CLUSTER_SEED, suite_cluster_reading
 
 
 def _emit(obj: dict, out: str | None) -> None:
@@ -45,6 +48,13 @@ def main(argv=None) -> int:
         help="'accepted' (experiments the accept rule accepts) or comma-separated experiment "
         "ids: also report each rule's power on their real data",
     )
+    s = sub.add_parser("suites", help="change-level suite reading (bootstrap + sign-flip over changes)")
+    s.add_argument("--gains", required=True,
+                   help="CSV with columns suite, change_id, gain (one row per experiment, round order)")
+    s.add_argument("--per-change", choices=("last", "mean"), default="last")
+    s.add_argument("--n-boot", type=int, default=10000)
+    s.add_argument("--seed", type=int, default=CLUSTER_SEED)
+    s.add_argument("--out", help="write the JSON here instead of stdout")
     e = sub.add_parser("example", help="the synthetic example: rebuild it, or --check it")
     e.add_argument("--check", action="store_true", help="exit 1 unless the shipped files match")
     args = ap.parse_args(argv)
@@ -58,6 +68,20 @@ def main(argv=None) -> int:
             return 1 if bad else 0
         synthetic.write()
         print(f"wrote {synthetic.PAIRS} and {synthetic.EXPECTED}")
+        return 0
+    if args.cmd == "suites":
+        try:
+            with open(args.gains, newline="") as fh:
+                rows = [
+                    {**r, "gain": None if not (r.get("gain") or "").strip() else r["gain"]}
+                    for r in csv.DictReader(fh)
+                ]
+            res = suite_cluster_reading(rows, per_change=args.per_change, n_boot=args.n_boot,
+                                        seed=args.seed)  # fmt: skip
+        except (OSError, ValueError) as err:
+            print(f"error: {err}", file=sys.stderr)
+            return 2
+        _emit(res, args.out)
         return 0
     if args.n_boot is not None and args.n_boot < 1:  # 0 is not "use the default"
         print("error: --n-boot must be >= 1", file=sys.stderr)

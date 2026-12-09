@@ -15,7 +15,8 @@ This repository holds what the PD-RL paper uses, and nothing else:
   and fail-first, the paired evaluation, controls, the A/A and sham-harm checks, the cost guard
   and the stopping rule;
 - **the analysis module** (`src/pdrl_analysis/`): paired readings, the accept rule with
-  controls, and the false-win resampling study (with the RRSI comparison arm);
+  controls, the false-win resampling study (naive, CI only, CI + controls, adapted RRSI and
+  propose / dispose, on nulls and on real gains) and the change-level suite reading;
 - **the AnalogCoder reproduction**: the AnalogCoder adapter (`src/pdrl_bench/analogcoder/`),
   the published records of the paper run (`results/`), and `scripts/reproduce.sh`, which
   regenerates every published number at $0;
@@ -194,7 +195,7 @@ The paper's table and figure numbers are not fixed yet, so results are named by 
 |---|---|---|---|
 | AnalogCoder paper run: final H0 vs H-PD, per-group breakdown, both A/B decisions, spend | `reproduce.sh check --only analogcoder` | [`results/analogcoder_2026-11-11/`](results/analogcoder_2026-11-11/README.md) | `run_experiment.sh analogcoder paper --cap 120 --yes-spend`; spent $50.32; config `paper_analogcoder_claude`; prereg sha256 `42a148b8...c489` ([guide](docs/reproduce/analogcoder_2026-11-11.md)) |
 | AnalogCoder oracle pool (which tasks have a passing reference solution) | counts: `reproduce.sh check --only oracle_records` | [`results/oracle_2026-11-11/`](results/oracle_2026-11-11/README.md) | $0 model but VM time: `run_experiment.sh analogcoder verify` |
-| Platform evaluation: paired readings, accept rule, false-win resampling (naive keep-best-of-k, CI only, propose / dispose, RRSI) | tooling and a synthetic example only: `reproduce.sh check --only analysis_example` | none yet: the anonymised dataset is released separately ([`src/pdrl_analysis/`](src/pdrl_analysis/README.md)) | not applicable |
+| Platform evaluation: paired readings, accept rule, false-win resampling and power (naive keep-best-of-k, CI only, CI + controls, adapted RRSI, propose / dispose), change-level suite reading | tooling and a synthetic example only: `reproduce.sh check --only analysis_example` | none yet: the anonymised dataset is released separately ([`src/pdrl_analysis/`](src/pdrl_analysis/README.md)) | not applicable |
 
 Commands are `bash scripts/...`. What `check` cannot do, and says so: re-running an agent
 (paid) and regenerating the oracle record (it needs the pinned benchmark clone and grader on a

@@ -5,8 +5,11 @@ changed harness on the same cases. It answers two questions:
 
 1. **Per experiment:** how large is the change, how sure is it, and does the propose / dispose
    accept rule keep it?
-2. **Across experiments:** how often would noise be kept as an improvement by a naive
-   keep-the-best-candidate rule, and how often by propose / dispose?
+2. **Across experiments:** how often would noise be kept as an improvement, and how many real
+   gains kept, by each acceptance rule the paper compares (Table XIV): naive keep-the-best,
+   CI only, CI + controls, adapted RRSI and propose / dispose?
+3. **Per suite:** is a suite's mean gain real when each harness change counts once (the
+   change-level suite reading)?
 
 Standard library only, $0, offline. The statistics are the loop's own functions in
 `pdrl_loop.stats` (`paired_final`, `sign_flip_test`, `decide`, `wilson_lcb`); this package adds
@@ -49,17 +52,44 @@ case as `finding` is measured on all its non-control cases, and the output says 
 - **Accept rule with controls** (`paired.accept`): proven gain on the gain cases AND every
   control case holds, meaning its branch mean is no more than 0.2 below its base mean (a
   non-inferiority margin; `--tolerance`).
+- **Acceptance rules** compared by the simulator (output key prefix in brackets):
+  - *naive* [`naive`]: keep when the mean gain is above 0.
+  - *CI only* [`ci_only`]: the one-sided 97.5% hierarchical bootstrap lower bound of the paired
+    gain is above 0. Controls are ignored.
+  - *CI + controls* [`ci_controls`]: CI only AND every control holds under rule T (no control
+    case's mean falls by more than 0.2).
+  - *adapted RRSI* [`rrsi`]: keep when the mean gain exceeds a noise tolerance, the |1st
+    percentile| of 2,000 random half-splits of that experiment's own base reps
+    (`false_win.rrsi_delta`; reported per experiment under `rrsi`). No significance test and no
+    control check.
+  - *propose / dispose* [`pd`]: the accept rule above (lower bound > 0, sign-flip p_gain <
+    0.025, controls hold under rule T).
 - **False-win simulator** (`false_win.false_win_study`): every comparison is built from the
   base arm only, so any gain is noise.
   - `split_half`: each case's base reps are split at random into two halves, one as pseudo
-    base and one as pseudo branch.
+    base and one as pseudo branch. Keys `naive_positive_delta_rate`, `ci_only_accept_rate`,
+    `pd_accept_rate`, `rrsi_accept_rate` (with Wilson intervals). Controls are not split, so
+    `pd_*` here is the interval + permutation reading only (`columns` says so).
   - `best_of_k`: one shared pseudo-incumbent and k pseudo-candidates, each drawing a case's
     reps with replacement from its base reps. *Naive* keeps the best candidate when its mean
-    beats the incumbent's. *Propose / dispose* also requires the accept rule. Reported for
-    each k (default 1, 4, 8), with a 95% interval over experiments.
+    beats the incumbent's; every other rule tests that best candidate. Reported for each k
+    (default 1, 4, 8): `naive_keep_best_false_win_rate`, `ci_only_false_win_rate` (controls
+    ignored), `ci_controls_false_win_rate`, `rrsi_false_win_rate`, `pd_false_win_rate`, with a
+    95% interval over experiments for naive, RRSI and PD (`best_of_k_columns` labels them).
   - `controls`: the real base vs branch comparison on control cases, as natural nulls.
-  - `power` (optional): both rules on the real data of chosen experiments and on bootstrap
-    replicates of it, to show what the stricter rule costs in real gains kept.
+  - `power` (optional): every rule on the real data of chosen experiments and on bootstrap
+    replicates of it, to show what each rule costs in real gains kept:
+    `<rule>_accepts_real_data`, `<rule>_wilson95` and `replicate_<rule>_accept_rate_mean`
+    for `<rule>` in naive, ci_only, ci_controls, rrsi, pd.
+  The new rules read what the accept rule already computed (or, for RRSI, their own seeded
+  RNG), so adding them changed no earlier number.
+- **Change-level suite reading** (`suites.suite_cluster_reading`): input one record per
+  experiment (`suite`, `change_id`, `gain`, in round order). Each change counts once (its last
+  round by default, `per_change="mean"` for the mean of its rounds). Per suite: `mean_gain`,
+  `ci95_over_changes` (percentile bootstrap over changes), `p_gain` (one-sided sign-flip test
+  over changes, exact up to 16 changes), `p_floor`, `holds` (lower bound > 0 AND p_gain <
+  0.025) and `can_reach_alpha`. With n changes the smallest attainable p is 1/2^n, so a suite
+  of 5 changes or fewer can never reach p < 0.025.
 
 Limits: the percentile bootstrap is too narrow with few cases, which is why the permutation
 test must agree; the bootstrap resamples the reps of each arm separately (the loop's registered
@@ -72,16 +102,20 @@ from one experiment's base arm inherits that experiment's case mix.
 uv run python -m pdrl_analysis analyse --pairs src/pdrl_analysis/examples/synthetic_pairs.csv
 uv run python -m pdrl_analysis false-win --pairs src/pdrl_analysis/examples/synthetic_pairs.csv \
   --n-sim 200 --ks 1,4,8 --power-on accepted
+uv run python -m pdrl_analysis suites --gains gains.csv   # columns suite, change_id, gain
 uv run python -m pdrl_analysis example --check    # the shipped example regenerates exactly
 ```
 
-Both print JSON (`--out FILE` writes it). From Python:
+Each prints JSON (`--out FILE` writes it). From Python:
 
 ```python
-from pdrl_analysis import load_pairs, analyse, false_win_study
+from pdrl_analysis import load_pairs, analyse, false_win_study, suite_cluster_reading
 data = load_pairs("pairs.csv")
 per_experiment = analyse(data)
-noise = false_win_study(data, ks=(1, 4, 8))
+noise = false_win_study(data, ks=(1, 4, 8), power_on=per_experiment["accepted"])
+suites = suite_cluster_reading(
+    [{"suite": "s1", "change_id": "c1", "gain": 0.4}, {"suite": "s1", "change_id": "c2", "gain": 0.1}]
+)
 ```
 
 ## The synthetic example
