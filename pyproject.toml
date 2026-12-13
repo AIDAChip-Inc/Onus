@@ -33,7 +33,8 @@ addopts = "-p no:cacheprovider"
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-extend-exclude = ["src/pdrl_bench/*/upstream_*.py"]
+# field_study/: frozen paper-analysis scripts, kept identical to the build that produced the paper numbers
+extend-exclude = ["src/pdrl_bench/*/upstream_*.py", "field_study"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
