@@ -325,7 +325,7 @@ SCRUB = [(r'(?i)\baida\s*\+|\bAidaPlus\b|\bAida\+', 'the general assistant'), (r
          (r'\bA(Design|Research|Director)\b', 'another agent'), (r'(?i)\bjev[ -]?[\d.]*', 'a small detector model'),
          (r'(?i)aidachip[\w-]*', 'the product'), (r'(?i)\brlnvr[\w-]*', 'field-campaign'), (r'#\d{3,5}\b', '[ref]'), (r'\bPR ?\d{4}\b', '[ref]'),
          (r'(?i)\b(spectre|virtuoso|calibre|xcelium|vcs|innovus|genus|pegasus|hspice|primetime|icv|cadence|synopsys|siemens|mentor|quantus|voltus|tempus|starrc|pvs|assura|ads|hfss|allegro|skill|ocean|maestro)\b', 'a commercial tool'),
-         (r'(?i)\b(sky130\w*|gf\w*|tsmc\w*|ihp\w*|sg13\w*|xyce|ngspice|xschem|magic|klayout|yosys|verilator)\b', 'an EDA tool or kit'),
+         (r'(?i)\b(sky130\w*|xyce|ngspice|xschem|magic|klayout|yosys|verilator)\b', 'an EDA tool or kit'),
          (r'(?i)\b(anthropic|openai|moonshot|coderabbit|kimi|gpt[\w.-]*|sonnet|opus[\w.-]*|claude[\w.-]*|k27|codex)\b', 'a model'),
          (r'(/Users|/home|/srv|~/)[^\s,;)]*', '[path]'), (r'\b[\w./-]+\.(py|md|json|sh|yaml|yml|txt|sch|v|sv)\b', '[file]'),
          (r'`[^`]*`', '[code]'), (r'\b[0-9a-f]{7,40}\b', '[hash]'), (r'(?i)\b(abdu\w*|abdoaom|hesham|islam\w*|hichem[\w-]*|dina|awsi|nizam|qiyas|burhan|zain|tawfiq|rashid|amin|farabi)\b', '[person]'),
