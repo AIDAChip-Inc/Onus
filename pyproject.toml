@@ -3,6 +3,8 @@ name = "pdrl"
 version = "0.2.0"
 description = "PD-RL: a propose/dispose loop that improves an agent's harness text on a benchmark, with pre-registered splits, paired A/B statistics and leak guards."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "LICENSES/*"]
 requires-python = ">=3.11"
 # The loop itself is stdlib only (it is copied to the run VMs as-is).
 dependencies = []

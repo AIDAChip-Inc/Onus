@@ -39,8 +39,7 @@ best of eight); Onus accepts it in 0.07% (0.81%). See the paper for the full res
 > (`pdrl_loop`, `pdrl_analysis`, `pdrl_bench`) and the rest of this README keep that name;
 > PD-RL and Onus are the same method.
 
-**Licence.** No project licence has been chosen yet. The upstream licence of the vendored
-AnalogCoder adapter is in [`LICENSES/`](LICENSES/README.md).
+**Licence.** Apache 2.0 — see [`LICENSE`](LICENSE) and [License](#license) below.
 
 ## What is in this repository
 
@@ -80,7 +79,7 @@ Adapters and records for other benchmarks used in earlier internal runs are not 
 - **Source of truth.** This repository is now the main copy of PD-RL code: every PD-RL change
   lands here first. `AIDAChip-Inc/Technical_Architecture` keeps only the product-agent plugin
   (the plugin-interface agent) and no longer carries PD-RL changes of its own.
-- **No project licence yet** (see the top of this README). The upstream licence text of the vendored
+- **Licensed under Apache 2.0** ([`LICENSE`](LICENSE)). The upstream licence text of the vendored
   AnalogCoder adapter is in [`LICENSES/`](LICENSES/README.md), with provenance in
   `src/pdrl_bench/PROVENANCE.md`; no benchmark data is committed.
 
@@ -345,6 +344,15 @@ research-only licences. MILO, B12 and GEPA numbers appear only as cited context 
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## License
+
+Apache 2.0 — see the [LICENSE](LICENSE) file for details.
+
+The vendored AnalogCoder adapter (`src/pdrl_bench/analogcoder/`) reproduces and runs upstream
+AnalogCoder code and text, which remain under their own MIT licence
+([laiyao1/AnalogCoder](https://github.com/laiyao1/AnalogCoder)); the upstream licence text is in
+[`LICENSES/`](LICENSES/README.md), with provenance in `src/pdrl_bench/PROVENANCE.md`.
 
 ## Citation
 

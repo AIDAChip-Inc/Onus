@@ -1,8 +1,7 @@
 # Contributing
 
-Placeholder: contribution terms will be set when the repository is licensed and opened.
-
-For now (internal):
+This project is licensed under Apache 2.0 ([`LICENSE`](LICENSE)). Unless you state otherwise,
+any contribution you submit is licensed under the same terms (Apache 2.0, section 5).
 
 - Branch from `main` and open a PR.
 - Set up: install [`uv`](https://docs.astral.sh/uv/), then `uv sync --group dev` in the clone.
