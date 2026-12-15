@@ -40,8 +40,10 @@ def test_upstream_licence_texts_are_vendored(name, marker):
     assert name in (REPO / "LICENSES" / "README.md").read_text()
 
 
-def test_no_project_licence_and_open_licence_items_are_listed():
-    assert not any((REPO / n).exists() for n in ("LICENSE", "LICENSE.md", "LICENSE.txt"))
+def test_project_is_apache_2_and_upstream_licence_items_are_listed():
+    text = (REPO / "LICENSE").read_text()
+    assert "Apache License" in text and "Version 2.0, January 2004" in text
+    assert 'license = "Apache-2.0"' in (REPO / "pyproject.toml").read_text()
     prov = (REPO / "src/pdrl_bench/PROVENANCE.md").read_text()
     assert "LICENSES/" in prov and "AnalogCoder (MIT)" in prov
     # one licence text per shipped benchmark adapter, and no text for an adapter not shipped
