@@ -1,14 +1,31 @@
-# Onus: Guilty Until Proven Better — Self-Improving Tool-Using Agents Without Verifiers
+<p align="center">
+  <img src="docs/assets/onus-banner.png" alt="Onus: guilty until proven better. Self-improving tool-using agents without verifiers." width="100%">
+</p>
 
-[![arXiv](https://img.shields.io/badge/arXiv-2612.21080-b31b1b.svg)](https://arxiv.org/abs/2612.21080)
-[![Paper PDF](https://img.shields.io/badge/paper-PDF-blue.svg)](https://arxiv.org/pdf/2612.21080)
+<h1 align="center">
+  <img src="docs/assets/onus-logo.png" alt="" width="40" align="center">
+  Onus: Guilty Until Proven Better
+</h1>
 
+<p align="center"><b>Self-Improving Tool-Using Agents Without Verifiers</b></p>
+
+<p align="center">
+  <a href="https://arxiv.org/abs/2612.21080"><img src="https://img.shields.io/badge/arXiv-2612.21080-DE0A03?style=for-the-badge&labelColor=0B0F12" alt="arXiv 2612.21080"></a>
+  <a href="https://arxiv.org/pdf/2612.21080"><img src="https://img.shields.io/badge/paper-PDF-16889A?style=for-the-badge&labelColor=0B0F12" alt="Paper PDF"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-A8CED4?style=for-the-badge&labelColor=0B0F12" alt="License: Apache 2.0"></a>
+  <a href="https://aidachip.com"><img src="https://img.shields.io/badge/by-AIDAChip-F2F2F2?style=for-the-badge&labelColor=0B0F12" alt="by AIDAChip"></a>
+</p>
+
+<p align="center">
 Yousef A. Radwan, Ahmad Yehia, Aly O. Abdelkareem, Abdelrahman Mohamed, Hesham Omran,
 Mohamed Elhoseiny, Abduallah Mohamed
+</p>
 
-**Paper:** [arXiv:2612.21080](https://arxiv.org/abs/2612.21080) ·
-**Reproduce:** [`scripts/reproduce.sh`](#reproduce-the-published-results) ($0, offline) ·
-**Cite:** [BibTeX](#citation)
+<p align="center">
+<a href="https://arxiv.org/abs/2612.21080"><b>Paper</b></a> ·
+<a href="#reproduce-the-published-results"><b>Reproduce</b></a> ($0, offline) ·
+<a href="#citation"><b>Cite</b></a>
+</p>
 
 <p align="center">
   <img src="docs/assets/onus-method.png" alt="Onus in one round: LLM judges from three vendors propose a change from a failure at least two of them agree on; the change is kept only if its test flips, a paired evaluation shows a gain on the cases it targets, and negative controls still pass." width="100%">
