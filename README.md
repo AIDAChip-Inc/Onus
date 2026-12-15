@@ -1,15 +1,50 @@
-# PD-RL
+# Onus: Guilty Until Proven Better — Self-Improving Tool-Using Agents Without Verifiers
 
-**Internal: not yet licensed for external use.** This repository has no licence yet; one will
-be chosen when it is open-sourced. Do not share outside AIDAChip.
+[![arXiv](https://img.shields.io/badge/arXiv-2612.21080-b31b1b.svg)](https://arxiv.org/abs/2612.21080)
+[![Paper PDF](https://img.shields.io/badge/paper-PDF-blue.svg)](https://arxiv.org/pdf/2612.21080)
 
-PD-RL (propose / dispose harness improvement) asks one question per benchmark: can an agent's
-*harness* (the text it is given: system prompt, skills, tool notes) be improved from its own
-failures, and does the improvement survive a pre-registered, paired statistical test? The loop
-reads the agent's failed transcripts, proposes ONE harness change, and keeps it only when a
-paired A/B on fresh runs shows a gain and nothing protected regresses.
+Yousef A. Radwan, Ahmad Yehia, Aly O. Abdelkareem, Abdelrahman Mohamed, Hesham Omran,
+Mohamed Elhoseiny, Abduallah Mohamed
 
-This repository holds what the PD-RL paper uses, and nothing else:
+**Paper:** [arXiv:2612.21080](https://arxiv.org/abs/2612.21080) ·
+**Reproduce:** [`scripts/reproduce.sh`](#reproduce-the-published-results) ($0, offline) ·
+**Cite:** [BibTeX](#citation)
+
+<p align="center">
+  <img src="docs/assets/onus-method.png" alt="Onus in one round: LLM judges from three vendors propose a change from a failure at least two of them agree on; the change is kept only if its test flips, a paired evaluation shows a gain on the cases it targets, and negative controls still pass." width="100%">
+</p>
+
+*Onus in one round (Fig. 1 of the paper). Left, judges propose: LLM judges from three vendors
+read the agent's runs, and an issue at least two of them raise becomes one change to the agent's
+package, with a test the current agent fails. Right, evidence decides: the change is kept only if
+its test flips, a paired evaluation shows a gain on the cases the current agent fails, and
+negative controls still pass. Otherwise the current version stays and the loop proposes again.*
+
+## Overview
+
+Tool-using LLM agents do open-ended expert work that no trusted verifier can score, and teams
+using frontier models through an API cannot change the weights; they can change only the agent's
+package: its prompts, skills, tool grants, approval gates and code. Most self-improving agents keep
+the change that scores best or that an LLM judge prefers, so they can keep changes that only look
+better. **Onus** is training-free and treats every change as *guilty until proven better*: the
+judges' findings only propose; a change stays only if its test flips from fail to pass and a
+pre-registered paired evaluation shows a statistically supported gain on the cases it targets
+while negative controls still pass.
+
+On the recorded runs of 126 paired evaluations from an industrial chip-design platform, keeping
+the best-scoring candidate accepts pure noise in 30% of single-candidate comparisons (58% for the
+best of eight); Onus accepts it in 0.07% (0.81%). See the paper for the full results and limits.
+
+> **Naming.** The method was called PD-RL (Propose–Dispose RL) during development. Package names
+> (`pdrl_loop`, `pdrl_analysis`, `pdrl_bench`) and the rest of this README keep that name;
+> PD-RL and Onus are the same method.
+
+**Licence.** No project licence has been chosen yet. The upstream licence of the vendored
+AnalogCoder adapter is in [`LICENSES/`](LICENSES/README.md).
+
+## What is in this repository
+
+This repository holds what the paper uses, and nothing else:
 
 - **the method**: the released loop and its statistics (`src/pdrl_loop/`): the jury, staging
   and fail-first, the paired evaluation, controls, the A/A and sham-harm checks, the cost guard
@@ -45,7 +80,7 @@ Adapters and records for other benchmarks used in earlier internal runs are not 
 - **Source of truth.** This repository is now the main copy of PD-RL code: every PD-RL change
   lands here first. `AIDAChip-Inc/Technical_Architecture` keeps only the product-agent plugin
   (the plugin-interface agent) and no longer carries PD-RL changes of its own.
-- **No project licence yet** (see above). The upstream licence text of the vendored
+- **No project licence yet** (see the top of this README). The upstream licence text of the vendored
   AnalogCoder adapter is in [`LICENSES/`](LICENSES/README.md), with provenance in
   `src/pdrl_bench/PROVENANCE.md`; no benchmark data is committed.
 
@@ -310,3 +345,15 @@ research-only licences. MILO, B12 and GEPA numbers appear only as cited context 
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Citation
+
+```bibtex
+@article{radwan2026onus,
+  title   = {Onus: Guilty Until Proven Better -- Self-Improving Tool-Using Agents Without Verifiers},
+  author  = {Radwan, Yousef A. and Yehia, Ahmad and Abdelkareem, Aly O. and Mohamed, Abdelrahman and
+             Omran, Hesham and Elhoseiny, Mohamed and Mohamed, Abduallah},
+  journal = {arXiv preprint arXiv:2612.21080},
+  year    = {2026}
+}
+```
